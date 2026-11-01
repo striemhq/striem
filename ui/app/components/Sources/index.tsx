@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import AddSource from "./AddSource";
+import { Catalog, fetchCatalog, sourceTypeLabel } from "./catalog";
 import { useFeatureFlags } from "@/include/features";
 
 interface SourceConfig {
@@ -11,19 +12,17 @@ interface SourceConfig {
   sourcetype?: string;
 }
 
-// Map source types to friendly names
-const sourceTypeLabels: Record<string, string> = {
-  aws_cloudtrail: "AWS CloudTrail",
-  okta: "Okta",
-  http: "HTTP",
-};
-
 export default function SourcesTab() {
   const [sources, setSources] = useState<SourceConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const { hasFeature } = useFeatureFlags();
+  // The catalog gives the labels of the Vector source types.
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  useEffect(() => {
+    fetchCatalog().then(setCatalog).catch(() => setCatalog(null));
+  }, []);
 
   useEffect(() => {
     loadSources();
@@ -145,7 +144,7 @@ export default function SourcesTab() {
                   {/* Header with type and modify/remove button */}
                   <div className="flex-between">
                     <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                      {source.sourcetype ? sourceTypeLabels[source.sourcetype] || source.sourcetype : "Unknown Type"}
+                      {source.sourcetype ? sourceTypeLabel(source.sourcetype, catalog) : "Unknown Type"}
                     </div>
                     <button
                       onClick={() => deleteSource(source.id)}

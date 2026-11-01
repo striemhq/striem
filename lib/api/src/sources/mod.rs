@@ -1,4 +1,6 @@
 mod aws_cloudtrail;
+pub(crate) mod catalog;
+mod generic;
 pub mod http;
 mod okta;
 use std::collections::BTreeMap;
@@ -11,22 +13,60 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::ApiState;
-use crate::graph::{Pipeline, RenderCtx, Transform, component, naming};
+use crate::graph::{Component, Pipeline, RenderCtx, Transform, component, naming};
 
-#[derive(Serialize, Deserialize, Clone)]
-#[serde(rename_all = "snake_case")]
+/// The type of a source. StrIEM's own inputs have a variant each. Any other
+/// Vector source type in the [catalog] is [`SourceType::Vector`].
+#[derive(Clone, PartialEq, Debug)]
 pub enum SourceType {
     AwsCloudtrail,
     Http,
     Okta,
+    /// A Vector source type from the catalog, for example `kafka`.
+    Vector(String),
 }
 
+impl SourceType {
+    /// The name in the API (`/api/1/sources/{type}`).
+    fn api_name(&self) -> &str {
+        match self {
+            SourceType::AwsCloudtrail => "aws_cloudtrail",
+            SourceType::Http => "http",
+            SourceType::Okta => "okta",
+            SourceType::Vector(kind) => kind,
+        }
+    }
+}
+
+impl Serialize for SourceType {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.api_name())
+    }
+}
+
+impl<'de> Deserialize<'de> for SourceType {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        Ok(match name.as_str() {
+            "aws_cloudtrail" => SourceType::AwsCloudtrail,
+            "http" => SourceType::Http,
+            "okta" => SourceType::Okta,
+            kind if catalog::spec(kind).is_some() => SourceType::Vector(name),
+            _ => {
+                return Err(serde::de::Error::custom(format!("unknown source type '{name}'")));
+            }
+        })
+    }
+}
+
+/// The name in the Vector component ids, the saved store, and the remap path.
 impl Display for SourceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SourceType::AwsCloudtrail => write!(f, "aws_cloudtrail"),
             SourceType::Http => write!(f, "http_server"),
             SourceType::Okta => write!(f, "okta"),
+            SourceType::Vector(kind) => write!(f, "{kind}"),
         }
     }
 }
@@ -87,8 +127,31 @@ pub trait Source: Send + Sync {
         Logsource::default()
     }
 
-    /// The Vector source configuration.
+    /// The configuration that the service saves. By default it is also the
+    /// Vector source component (see [`Source::vector_component`]).
     fn config(&self) -> &dyn es::Serialize;
+
+    /// The configuration to show in the API. A source with secrets hides them.
+    fn public_config(&self) -> anyhow::Result<Value> {
+        Ok(serde_json::to_value(self.config())?)
+    }
+
+    /// The named output of the source component that has the logs. `None`
+    /// reads the default output.
+    fn source_output(&self) -> Option<String> {
+        None
+    }
+
+    /// The Vector source component.
+    fn vector_component(&self) -> anyhow::Result<Component> {
+        component(self.config())
+    }
+
+    /// The transform that normalizes the tagged events to OCSF. By default it
+    /// is the OCSF remap file for the source type.
+    fn normalize(&self, ctx: &RenderCtx) -> Transform {
+        Transform::remap_file(ctx.remap_file(self.sourcetype()))
+    }
 
     /// An optional preprocessing transform. It comes between the raw source and
     /// the logsource-tag step. The standard pipeline connects its input to the
@@ -131,7 +194,13 @@ fn standard_pipeline<S: Source + ?Sized>(
     let mut pipeline = Pipeline::default();
     pipeline
         .sources
-        .insert(source_id.clone(), component(src.config())?);
+        .insert(source_id.clone(), src.vector_component()?);
+
+    // The source's output: its default output, or a named one (`<id>.logs`).
+    let source_output = match src.source_output() {
+        Some(port) => format!("{source_id}.{port}"),
+        None => source_id.clone(),
+    };
 
     // The optional preprocessing comes between the source and the logsource tag.
     let tagged_input = match src.preprocess() {
@@ -139,10 +208,10 @@ fn standard_pipeline<S: Source + ?Sized>(
             let pre_id = naming::pre(&sourcetype, &id);
             pipeline
                 .transforms
-                .insert(pre_id.clone(), pre.with_inputs([source_id.clone()]));
+                .insert(pre_id.clone(), pre.with_inputs([source_output]));
             pre_id
         }
-        None => source_id.clone(),
+        None => source_output,
     };
 
     pipeline.transforms.insert(
@@ -150,10 +219,9 @@ fn standard_pipeline<S: Source + ?Sized>(
         Transform::remap(logsource_meta(&source_id, &src.logsource()))
             .with_inputs([tagged_input]),
     );
-    pipeline.transforms.insert(
-        ocsf_id,
-        Transform::remap_file(ctx.remap_file(&sourcetype)).with_inputs([logsource_id]),
-    );
+    pipeline
+        .transforms
+        .insert(ocsf_id, src.normalize(ctx).with_inputs([logsource_id]));
 
     Ok(pipeline)
 }
@@ -177,6 +245,14 @@ impl TryInto<Box<dyn Source>> for ExistingSource {
                 id,
                 config: serde_json::from_value(config).map_err(|e| anyhow::anyhow!(e))?,
             })),
+            // A Vector source from the catalog. The options are checked again,
+            // so a source that a newer catalog does not accept is skipped, not
+            // given to Vector.
+            kind if catalog::spec(kind).is_some() => Ok(Box::new(generic::GenericSource::new(
+                kind.to_string(),
+                id,
+                serde_json::from_value(config)?,
+            )?)),
             _ => Err(anyhow::anyhow!("Unsupported source type: {}", sourcetype))?,
         }
     }
@@ -215,7 +291,8 @@ async fn get_source(
             )
         })?;
 
-    let config = serde_json::to_value(source.config())
+    let config = source
+        .public_config()
         .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
 
     Ok(axum::Json(json!({
@@ -275,6 +352,14 @@ async fn add_source(
                 .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
             Box::new(http::HttpRoute { id, config: cfg })
         }
+        SourceType::Vector(kind) => {
+            let cfg = serde_json::from_value(config)
+                .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
+            Box::new(
+                generic::GenericSource::new(kind, id, cfg)
+                    .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?,
+            )
+        }
     };
 
     let sourcetype = source.sourcetype();
@@ -305,9 +390,18 @@ async fn add_source(
     })))
 }
 
+/// The catalog of Vector source types that the UI can configure.
+async fn get_catalog() -> impl axum::response::IntoResponse {
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/json")],
+        catalog::catalog_json(),
+    )
+}
+
 pub fn create_router() -> axum::Router<ApiState> {
     Router::new()
         .route("/", axum::routing::get(list_sources))
+        .route("/catalog", axum::routing::get(get_catalog))
         .route(
             "/{id}",
             axum::routing::get(get_source)

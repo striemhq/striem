@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Catalog, clean, fetchCatalog } from "./catalog";
+import VectorSourceForm, { VectorSourceState, emptyVectorSource } from "./VectorSourceForm";
 
 interface SourceType {
   id: string;
@@ -73,6 +75,19 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The Vector sources from the catalog, after StrIEM's own source types.
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
+  const [filter, setFilter] = useState('');
+  const [vectorSource, setVectorSource] = useState<VectorSourceState>(emptyVectorSource);
+  const vectorSpec = catalog?.sources[selectedSourceType];
+
+  useEffect(() => {
+    if (!isOpen || catalog) return;
+    fetchCatalog()
+      .then(setCatalog)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load the source catalog'));
+  }, [isOpen, catalog]);
+
   // AWS CloudTrail config state
   const [awsConfig, setAwsConfig] = useState<AWSCloudTrailConfig>({
     sqs: {
@@ -110,6 +125,8 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
     setSelectedSourceType('');
     setError(null);
     setLoading(false);
+    setFilter('');
+    setVectorSource(emptyVectorSource());
     setAwsConfig({
       sqs: {
         queue_url: '',
@@ -193,6 +210,20 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
           ...(httpConfig.name.trim() ? { name: httpConfig.name.trim() } : {})
         };
         endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/http`;
+      } else if (vectorSpec && catalog) {
+        if (!vectorSource.vrl.trim()) {
+          throw new Error('The OCSF mapping (VRL) is required');
+        }
+        const logsource = Object.fromEntries(
+          Object.entries(vectorSource.logsource).filter(([, value]) => value.trim() !== '')
+        );
+        config = {
+          vrl: vectorSource.vrl,
+          logsource,
+          options: clean(vectorSpec.options, vectorSource.options, catalog),
+          ...(vectorSource.name.trim() ? { name: vectorSource.name.trim() } : {})
+        };
+        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/${encodeURIComponent(selectedSourceType)}`;
       } else {
         throw new Error('Invalid source type');
       }
@@ -234,11 +265,13 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
 
   return (
     <div className="modal-overlay">
-      <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-hidden">
+      <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="p-6">
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-2xl font-semibold text-gray-900">
-              {step === 'select' ? 'Add New Source' : `Configure ${sourceTypes.find(s => s.id === selectedSourceType)?.name}`}
+              {step === 'select'
+                ? 'Add New Source'
+                : `Configure ${sourceTypes.find(s => s.id === selectedSourceType)?.name ?? vectorSpec?.title ?? selectedSourceType}`}
             </h2>
             <button
               onClick={handleClose}
@@ -278,7 +311,71 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
                   </label>
                 ))}
               </div>
+
+              <div className="mt-8">
+                <div className="flex items-end justify-between gap-4 mb-3">
+                  <div>
+                    <h3 className="font-medium text-gray-900">Vector sources</h3>
+                    <p className="text-sm text-gray-500">
+                      Any Vector source{catalog?.vector_version ? ` (Vector ${catalog.vector_version})` : ''}, with your own OCSF mapping.
+                    </p>
+                  </div>
+                  <input
+                    type="search"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                    className="input-base max-w-[14rem]"
+                    placeholder="Search sources"
+                    aria-label="Search Vector sources"
+                  />
+                </div>
+                {!catalog ? (
+                  <div className="text-sm text-gray-500">Loading Vector sources...</div>
+                ) : (
+                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                    {Object.entries(catalog.sources)
+                      .filter(([kind, spec]) => {
+                        const q = filter.trim().toLowerCase();
+                        return !q || kind.includes(q) || spec.title.toLowerCase().includes(q);
+                      })
+                      .map(([kind, spec]) => (
+                        <label
+                          key={kind}
+                          className="flex items-start p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
+                        >
+                          <input
+                            type="radio"
+                            name="sourceType"
+                            value={kind}
+                            checked={selectedSourceType === kind}
+                            onChange={(e) => {
+                              setSelectedSourceType(e.target.value);
+                              setVectorSource(emptyVectorSource());
+                            }}
+                            className="input-radio"
+                          />
+                          <div className="ml-3 min-w-0">
+                            <div className="font-medium text-gray-900">
+                              {spec.title} <span className="text-xs text-gray-400 font-mono">{kind}</span>
+                            </div>
+                            <div className="text-sm text-gray-500 line-clamp-2">{spec.description}</div>
+                          </div>
+                        </label>
+                      ))}
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+
+          {step === 'configure' && vectorSpec && catalog && (
+            <VectorSourceForm
+              kind={selectedSourceType}
+              spec={vectorSpec}
+              catalog={catalog}
+              state={vectorSource}
+              onChange={setVectorSource}
+            />
           )}
 
           {step === 'configure' && selectedSourceType === 'aws_cloudtrail' && (

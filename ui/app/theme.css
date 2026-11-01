@@ -118,6 +118,8 @@ body {
 [data-theme="glitter"] .text-gray-800 {
   color: var(--fg);
 }
+[data-theme="dark"] .input-label,
+[data-theme="glitter"] .input-label,
 [data-theme="dark"] .text-gray-700,
 [data-theme="dark"] .text-gray-600,
 [data-theme="glitter"] .text-gray-700,
