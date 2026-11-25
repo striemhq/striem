@@ -4,6 +4,8 @@
 Usage:
     python3 scripts/gen_products.py --ocsf-vrl ../ocsf-vrl \\
         [--vector /path/to/vector] > lib/api/src/sources/products.json
+    python3 scripts/gen_products.py --kind sinks \\
+        [--vector /path/to/vector] > lib/api/src/sinks/products.json
 
 A product is the software that logs come from (Okta, AWS CloudTrail, ...).
 Each has one or more deliveries: a transport (a source type in catalog.json,
@@ -23,6 +25,14 @@ The generator:
   source, and is often `any`: then `compact(.)` must be `compact!(.)`.
   A mapping that does not compile fails the run, or with --skip-broken is
   left out (the product shows "mapping required") with a warning.
+
+With --kind sinks it reads products/sinks/*.toml: the services that events
+and alerts go to (Slack, Splunk, an S3 archive, ...). A sink product has a
+`category` of destination or notification and no logsource. A delivery's
+transport is a sink type in lib/api/src/sinks/catalog.json, its `vrl` (from
+`file:` only) formats each event before the sink, and its `param`s are the
+values that the VRL names as `{{name}}`. StrIEM puts each one in as a VRL
+string literal when it renders the config.
 """
 
 import argparse
@@ -47,8 +57,16 @@ CATEGORIES = {
     "cspm": "Cloud security posture",
 }
 
+# The categories of sink products: the UI section that lists them.
+SINK_CATEGORIES = {
+    "destination": "Destination",
+    "notification": "Notification",
+}
+
 # StrIEM's own HTTP input. It has no Vector options to set.
 HTTP_TRANSPORT = "http"
+
+PLACEHOLDER = re.compile(r"\{\{\s*([a-z0-9_]+)\s*\}\}")
 
 ID = re.compile(r"^[a-z0-9_]+$")
 
@@ -128,7 +146,9 @@ def check_vrl(vector, chains):
     return failures
 
 
-def load(path, catalog, ocsf_vrl):
+def load(path, catalog, ocsf_vrl, kind="sources"):
+    sinks = kind == "sinks"
+    categories = SINK_CATEGORIES if sinks else CATEGORIES
     with open(path, "rb") as f:
         raw = tomllib.load(f)
     stem = os.path.splitext(os.path.basename(path))[0]
@@ -138,9 +158,11 @@ def load(path, catalog, ocsf_vrl):
     for key in ("title", "vendor", "category"):
         if not raw.get(key):
             fail(f"{pid}: {key} is required")
-    if raw["category"] not in CATEGORIES:
-        fail(f"{pid}: unknown category {raw['category']!r}; add it to CATEGORIES")
-    known = {"id", "title", "vendor", "category", "aliases", "description", "logsource", "vrl", "delivery"}
+    if raw["category"] not in categories:
+        fail(f"{pid}: unknown category {raw['category']!r}; add it to {'SINK_' if sinks else ''}CATEGORIES")
+    known = {"id", "title", "vendor", "category", "aliases", "description", "vrl", "delivery"}
+    if not sinks:
+        known.add("logsource")
     if set(raw) - known:
         fail(f"{pid}: unknown keys {sorted(set(raw) - known)}")
     logsource = raw.get("logsource") or {}
@@ -153,9 +175,10 @@ def load(path, catalog, ocsf_vrl):
         "category": raw["category"],
         "aliases": raw.get("aliases", []),
         "description": raw.get("description", ""),
-        "logsource": logsource,
         "deliveries": [],
     }
+    if not sinks:
+        product["logsource"] = logsource
     if raw.get("vrl"):
         product["vrl"] = read_vrl(raw["vrl"], ocsf_vrl, pid)
 
@@ -163,7 +186,8 @@ def load(path, catalog, ocsf_vrl):
     if not deliveries:
         fail(f"{pid}: needs at least one [[delivery]]")
     seen = set()
-    dkeys = {"id", "title", "transport", "description", "basic", "preset", "pre_vrl", "vrl"}
+    dkeys = {"id", "title", "transport", "description", "basic", "preset", "vrl"}
+    dkeys |= {"param"} if sinks else {"pre_vrl"}
     for d in deliveries:
         did = d.get("id", "")
         where = f"{pid}.{did}"
@@ -175,11 +199,11 @@ def load(path, catalog, ocsf_vrl):
         transport = d.get("transport")
         basic = d.get("basic", [])
         preset = d.get("preset", {})
-        if transport == HTTP_TRANSPORT:
+        if transport == HTTP_TRANSPORT and not sinks:
             if basic or preset:
                 fail(f"{where}: the http transport has no options for basic or preset")
         else:
-            spec = catalog["sources"].get(transport)
+            spec = catalog[kind].get(transport)
             if spec is None:
                 fail(f"{where}: transport {transport!r} is not in catalog.json")
             for p in basic + list(preset):
@@ -198,8 +222,39 @@ def load(path, catalog, ocsf_vrl):
             delivery["preset"] = preset
         if d.get("vrl"):
             delivery["vrl"] = read_vrl(d["vrl"], ocsf_vrl, where)
+        if sinks:
+            delivery["params"] = load_params(d.get("param") or [], where)
+            names = {p["name"] for p in delivery["params"]}
+            used = set(PLACEHOLDER.findall(delivery.get("vrl") or product.get("vrl") or ""))
+            if used != names:
+                fail(f"{where}: the VRL names {sorted(used)}, the params are {sorted(names)}")
         product["deliveries"].append(delivery)
     return pid, product
+
+
+def load_params(params, where):
+    out, seen = [], set()
+    for p in params:
+        name = p.get("name", "")
+        if not ID.match(name) or name in seen:
+            fail(f"{where}: a param name must be unique and match {ID.pattern}")
+        seen.add(name)
+        if set(p) - {"name", "title", "description", "required", "default"}:
+            fail(f"{where}.{name}: unknown keys {sorted(set(p) - {'name'})}")
+        param = {"name": name, "title": p.get("title") or name}
+        for key in ("description", "default"):
+            if key in p:
+                param[key] = str(p[key])
+        if p.get("required"):
+            param["required"] = True
+        out.append(param)
+    return out
+
+
+def fill_params(vrl, params):
+    """The VRL with each placeholder replaced, for a compile check."""
+    defaults = {p["name"]: p.get("default", "x") for p in params}
+    return PLACEHOLDER.sub(lambda m: json.dumps(defaults[m.group(1)]), vrl)
 
 
 def git_commit(path):
@@ -214,16 +269,22 @@ def git_commit(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--ocsf-vrl", required=True, help="path to a checkout of crowdalert/ocsf-vrl")
+    parser.add_argument("--kind", choices=["sources", "sinks"], default="sources")
+    parser.add_argument("--ocsf-vrl", help="path to a checkout of crowdalert/ocsf-vrl (sources)")
     parser.add_argument("--vector", help="a vector binary, to compile each VRL")
     parser.add_argument(
         "--skip-broken",
         action="store_true",
         help="leave out a mapping that does not compile, in place of failing",
     )
-    parser.add_argument("--products", default=os.path.join(ROOT, "products"))
-    parser.add_argument("--catalog", default=os.path.join(ROOT, "lib/api/src/sources/catalog.json"))
+    parser.add_argument("--products")
+    parser.add_argument("--catalog")
     args = parser.parse_args()
+    sinks = args.kind == "sinks"
+    if not sinks and not args.ocsf_vrl:
+        parser.error("--ocsf-vrl is required for sources")
+    args.products = args.products or os.path.join(ROOT, "products", "sinks" if sinks else "")
+    args.catalog = args.catalog or os.path.join(ROOT, f"lib/api/src/{args.kind}/catalog.json")
 
     with open(args.catalog) as f:
         catalog = json.load(f)
@@ -231,7 +292,7 @@ def main():
     products = {}
     for name in sorted(os.listdir(args.products)):
         if name.endswith(".toml"):
-            pid, product = load(os.path.join(args.products, name), catalog, args.ocsf_vrl)
+            pid, product = load(os.path.join(args.products, name), catalog, args.ocsf_vrl, args.kind)
             products[pid] = product
 
     skipped = {}
@@ -243,7 +304,7 @@ def main():
                 chain = [d["pre_vrl"]] if d.get("pre_vrl") else []
                 mapping = d.get("vrl") or p.get("vrl")
                 if mapping:
-                    chain.append(mapping)
+                    chain.append(fill_params(mapping, d.get("params") or []))
                 if chain:
                     chains[(pid, d["id"])] = chain
         failures = check_vrl(args.vector, {f"{pid}.{did}": c for (pid, did), c in chains.items()})
@@ -265,18 +326,19 @@ def main():
             print(f"{where}: mapping left out (--skip-broken)", file=sys.stderr)
 
     out = {
-        "generated_by": "scripts/gen_products.py",
-        "ocsf_vrl": git_commit(args.ocsf_vrl),
-        "categories": CATEGORIES,
+        "generated_by": "scripts/gen_products.py" + (" --kind sinks" if sinks else ""),
+        "ocsf_vrl": git_commit(args.ocsf_vrl) if args.ocsf_vrl else None,
+        "categories": SINK_CATEGORIES if sinks else CATEGORIES,
         # Mappings that did not compile and were left out (--skip-broken).
         "skipped_vrl": skipped,
         "products": products,
     }
     json.dump(out, sys.stdout, indent=1)
     sys.stdout.write("\n")
-    mapped = sum(1 for p in products.values() if p.get("vrl"))
+    mapped = sum(1 for p in products.values() if p.get("vrl") or any(d.get("vrl") for d in p["deliveries"]))
+    what = "a payload format" if sinks else "an OCSF mapping"
     print(
-        f"{len(products)} products ({mapped} with an OCSF mapping), "
+        f"{len(products)} products ({mapped} with {what}), "
         f"{sum(len(p['deliveries']) for p in products.values())} deliveries"
         + ("; VRL compiled" if args.vector else "; VRL not compiled (no --vector)"),
         file=sys.stderr,

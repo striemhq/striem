@@ -1,0 +1,13 @@
+id = "azure_blob"
+title = "Azure Blob Storage archive"
+vendor = "Microsoft"
+category = "destination"
+aliases = ["azure", "archive"]
+description = "Keep the OCSF event stream as gzipped JSON lines in an Azure Blob container."
+
+[[delivery]]
+id = "blob"
+title = "Blob container"
+transport = "azure_blob"
+basic = ["connection_string", "container_name", "blob_prefix"]
+preset = { "encoding.codec" = "json", "framing.method" = "newline_delimited", compression = "gzip" }

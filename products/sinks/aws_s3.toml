@@ -1,0 +1,13 @@
+id = "aws_s3"
+title = "AWS S3 archive"
+vendor = "Amazon Web Services"
+category = "destination"
+aliases = ["s3", "archive", "data lake"]
+description = "Keep the OCSF event stream as gzipped JSON lines in an S3 bucket."
+
+[[delivery]]
+id = "s3"
+title = "S3 bucket"
+transport = "aws_s3"
+basic = ["bucket", "region", "key_prefix", "auth"]
+preset = { "encoding.codec" = "json", "framing.method" = "newline_delimited", compression = "gzip" }

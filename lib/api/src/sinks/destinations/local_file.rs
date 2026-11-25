@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::graph::{Pipeline, RenderCtx, Route, Transform, component};
 use crate::sinks::{
-    BatchEncoding, Encoding, FileBatch, ParquetSchemaMode, Sink, SinkCategory, SinkType, OCSF_INPUT,
+    BatchEncoding, Encoding, FileBatch, OCSF_INPUT, ParquetSchemaMode, Sink, SinkCategory, SinkType,
 };
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -102,6 +102,28 @@ fn ocsf_layout() -> Option<OcsfLayout> {
 }
 
 impl LocalFile {
+    /// The fallback form with one sink. The service uses it only when it finds
+    /// no schemas. This is one parquet sink for the full stream. It makes its
+    /// schema automatically.
+    fn fallback_config(&self) -> SinkType {
+        SinkType::File {
+            path: format!(
+                "{}/%Y-%m-%d.parquet",
+                self.settings.path.trim_end_matches('/')
+            ),
+            encoding: Encoding::default(),
+            inputs: vec![OCSF_INPUT.to_string()],
+            batch_encoding: BatchEncoding::Parquet {
+                schema_mode: ParquetSchemaMode::AutoInfer,
+                schema_file: None,
+            },
+            batch: Some(FileBatch {
+                max_events: Some(100_000),
+                timeout_secs: Some(300),
+            }),
+        }
+    }
+
     /// The Hive-partitioned parquet path for one class. An example is
     /// `<base>/class=api_activity/year=%Y/month=%m/day=%d/%H%M%S.parquet`.
     fn class_path(&self, class: &str) -> String {
@@ -155,25 +177,6 @@ impl Sink for LocalFile {
         format!("Files ({})", self.settings.path)
     }
 
-    /// The fallback form with one sink. The service uses it only when it finds
-    /// no schemas. This is one parquet sink for the full stream. It makes its
-    /// schema automatically.
-    fn config(&self) -> SinkType {
-        SinkType::File {
-            path: format!("{}/%Y-%m-%d.parquet", self.settings.path.trim_end_matches('/')),
-            encoding: Encoding::default(),
-            inputs: vec![OCSF_INPUT.to_string()],
-            batch_encoding: BatchEncoding::Parquet {
-                schema_mode: ParquetSchemaMode::AutoInfer,
-                schema_file: None,
-            },
-            batch: Some(FileBatch {
-                max_events: Some(100_000),
-                timeout_secs: Some(300),
-            }),
-        }
-    }
-
     fn pipeline(&self, _ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
         let base = format!("sink-{}_{}", self.typename(), self.id());
 
@@ -181,13 +184,18 @@ impl Sink for LocalFile {
         // `${STRIEM_SCHEMA_DIR}` in the paths. Thus the fan-out does not read the
         // API's filesystem.
         let layout = ocsf_layout();
-        let classes = layout.as_ref().map(|l| l.classes.as_slice()).unwrap_or_default();
+        let classes = layout
+            .as_ref()
+            .map(|l| l.classes.as_slice())
+            .unwrap_or_default();
 
         // The function uses the fallback only if the embedded map does not
         // parse. This does not happen in normal operation.
         let (Some(layout), false) = (&layout, classes.is_empty()) else {
             let mut pipeline = Pipeline::default();
-            pipeline.sinks.insert(base, component(self.config())?);
+            pipeline
+                .sinks
+                .insert(base, component(self.fallback_config())?);
             return Ok(pipeline);
         };
 
@@ -206,10 +214,7 @@ impl Sink for LocalFile {
             .iter()
             .map(|c| Route {
                 name: c.name.clone(),
-                condition: format!(
-                    ".class_uid == {}",
-                    c.uid
-                ),
+                condition: format!(".class_uid == {}", c.uid),
             })
             .collect();
         pipeline.transforms.insert(

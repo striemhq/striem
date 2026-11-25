@@ -79,9 +79,17 @@ export interface Product {
   deliveries: Delivery[];
 }
 
-export interface Catalog {
+/**
+ * What the option helpers and the option form need: the shared option groups
+ * that `$ref`s point to. The source catalog and the sink catalog
+ * (Sinks/catalog.ts) both are one.
+ */
+export interface OptionCatalog {
   vector_version?: string;
   shared: Record<string, OptionNode>;
+}
+
+export interface Catalog extends OptionCatalog {
   sources: Record<string, SourceSpec>;
   products: Record<string, Product>;
   categories: Record<string, string>;
@@ -109,7 +117,7 @@ export function fetchCatalog(): Promise<Catalog> {
 }
 
 /** Follows a `$ref` to its shared group. The referring node's own flags (`basic`) are kept. */
-export function resolve(node: OptionNode, catalog: Catalog): OptionNode {
+export function resolve(node: OptionNode, catalog: OptionCatalog): OptionNode {
   if (!node.$ref) return node;
   const group = catalog.shared[node.$ref];
   if (!group) return node;
@@ -134,7 +142,7 @@ export function isRelevant(
   node: OptionNode,
   schema: Record<string, OptionNode>,
   values: Values,
-  catalog: Catalog,
+  catalog: OptionCatalog,
 ): boolean {
   if (!node.relevant_when) return true;
   return node.relevant_when.split(" or ").some((clause) => {
@@ -161,7 +169,7 @@ export function pickVariant(node: OptionNode, value: Values): string | undefined
  * Cleans the values for the API: drops unset values, and the options that do
  * not apply (for example `address` after `mode` changed to a Unix socket).
  */
-export function clean(schema: Record<string, OptionNode>, values: Values, catalog: Catalog): Values {
+export function clean(schema: Record<string, OptionNode>, values: Values, catalog: OptionCatalog): Values {
   const out: Values = {};
   for (const [name, value] of Object.entries(values)) {
     const raw = schema[name];
@@ -174,7 +182,7 @@ export function clean(schema: Record<string, OptionNode>, values: Values, catalo
   return out;
 }
 
-function cleanValue(node: OptionNode, value: unknown, catalog: Catalog): unknown {
+function cleanValue(node: OptionNode, value: unknown, catalog: OptionCatalog): unknown {
   if (node.type !== "object" || typeof value !== "object" || value === null || Array.isArray(value)) {
     return value;
   }
@@ -215,7 +223,8 @@ export function fromDelivery(product?: Product, delivery?: Delivery) {
       product: product?.logsource.product ?? "",
       service: product?.logsource.service ?? "",
     },
-    options: {},
+    // The preset is hidden, but the fields that depend on it need its values to apply.
+    options: applyPreset({}, delivery?.preset),
   };
 }
 
@@ -261,17 +270,45 @@ export function childView(view: View, name: string): View {
   return { advanced: view.advanced, basic: under(view.basic), hidden: under(view.hidden) };
 }
 
+/**
+ * Whether the user must still fill the required option `name`: it is not
+ * hidden (preset), and if it is an object, some required option inside it is
+ * that applies is still not hidden. A required `encoding` whose `codec` a
+ * product presets needs nothing more.
+ */
+export function stillRequired(
+  name: string,
+  node: OptionNode,
+  value: unknown,
+  view: View,
+  catalog: OptionCatalog,
+): boolean {
+  if (!node.required || (view.hidden ?? []).includes(name)) return false;
+  if (node.type !== "object" || !node.options) return true;
+  const inner = childView(view, name);
+  if (!inner.hidden) return true;
+  const schema = node.options;
+  const values = value && typeof value === "object" && !Array.isArray(value) ? (value as Values) : {};
+  return Object.entries(schema).some(([child, raw]) => {
+    const childNode = resolve(raw, catalog);
+    // An option for another codec (`avro` when the codec is preset) does not count.
+    return (
+      isRelevant(childNode, schema, values, catalog) && stillRequired(child, childNode, values[child], inner, catalog)
+    );
+  });
+}
+
 /** One search result: a product, or a bare transport. */
 export type SearchResult =
   | { kind: "product"; id: string; product: Product }
   | { kind: "transport"; id: string; title: string; description: string };
 
-function tokens(text: string): string[] {
+export function tokens(text: string): string[] {
   return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 }
 
 /** Search terms: the words, and each two adjacent words joined ("palo alto" -> "paloalto"). */
-function terms(texts: string[]): string[] {
+export function terms(texts: string[]): string[] {
   const out = new Set<string>();
   for (const text of texts) {
     const words = tokens(text);
@@ -285,7 +322,7 @@ function terms(texts: string[]): string[] {
 }
 
 /** Every query word is the start of a term, or the whole query (without spaces) is. */
-function matches(query: string, haystack: string[]): boolean {
+export function matches(query: string, haystack: string[]): boolean {
   const words = tokens(query);
   if (words.length === 0) return true;
   if (words.every((w) => haystack.some((t) => t.startsWith(w)))) return true;
@@ -323,7 +360,7 @@ export function search(catalog: Catalog, query: string): { products: SearchResul
 }
 
 /** 0 when the title starts with the query, else 1. */
-function rank(query: string, title: string): number {
+export function rank(query: string, title: string): number {
   const q = tokens(query).join("");
   return q && tokens(title).join("").startsWith(q) ? 0 : 1;
 }

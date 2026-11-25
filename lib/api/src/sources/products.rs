@@ -76,7 +76,12 @@ impl Product {
 /// that the old source showed as its name.
 pub(crate) const LEGACY: &[(&str, &str, &str, &str)] = &[
     ("okta", "okta", "api", "domain"),
-    ("aws_cloudtrail", "aws_cloudtrail", "s3_sqs", "sqs.queue_url"),
+    (
+        "aws_cloudtrail",
+        "aws_cloudtrail",
+        "s3_sqs",
+        "sqs.queue_url",
+    ),
 ];
 
 pub(crate) fn all() -> &'static Products {
@@ -109,11 +114,17 @@ pub(crate) fn resolve(
             .find(|d| d.id == id)
             .ok_or_else(|| anyhow!("{} has no delivery '{id}'", product.title))?,
         None => {
-            let mut on_transport = product.deliveries.iter().filter(|d| d.transport == transport);
+            let mut on_transport = product
+                .deliveries
+                .iter()
+                .filter(|d| d.transport == transport);
             match (on_transport.next(), on_transport.next()) {
                 (Some(d), None) => d,
                 (None, _) => bail!("{} cannot deliver through {transport}", product.title),
-                (Some(_), Some(_)) => bail!("{} has several {transport} deliveries: give one", product.title),
+                (Some(_), Some(_)) => bail!(
+                    "{} has several {transport} deliveries: give one",
+                    product.title
+                ),
             }
         }
     };
@@ -142,7 +153,9 @@ fn set_path(options: &mut Map<String, Value>, path: &str, value: Value) {
             options.insert(path.to_string(), value);
         }
         Some((head, rest)) => {
-            let child = options.entry(head.to_string()).or_insert_with(|| Value::Object(Map::new()));
+            let child = options
+                .entry(head.to_string())
+                .or_insert_with(|| Value::Object(Map::new()));
             if !child.is_object() {
                 *child = Value::Object(Map::new());
             }
@@ -164,7 +177,10 @@ mod tests {
         let all = all();
         assert!(all.products.len() >= 5, "{}", all.products.len());
         for (id, product) in &all.products {
-            assert!(all.categories.contains_key(&product.category), "{id}: unknown category");
+            assert!(
+                all.categories.contains_key(&product.category),
+                "{id}: unknown category"
+            );
             assert!(!product.deliveries.is_empty(), "{id} has no delivery");
             if let Some(vrl) = &product.vrl {
                 assert!(!vrl.trim().is_empty(), "{id} has an empty VRL");
@@ -175,16 +191,28 @@ mod tests {
                     assert!(d.basic.is_empty() && d.preset.is_empty(), "{at}");
                     continue;
                 }
-                assert!(catalog::spec(&d.transport).is_some(), "{at}: {} is not in the catalog", d.transport);
+                assert!(
+                    catalog::spec(&d.transport).is_some(),
+                    "{at}: {} is not in the catalog",
+                    d.transport
+                );
                 for path in d.basic.iter().chain(d.preset.keys()) {
-                    assert!(catalog::has_option(&d.transport, path), "{at}: no option {path}");
+                    assert!(
+                        catalog::has_option(&d.transport, path),
+                        "{at}: no option {path}"
+                    );
                 }
                 // The preset values have the right types: with them alone, the
                 // only problems are the options that the user must still set.
                 let mut options = Map::new();
                 apply_preset(&mut options, &d.preset);
-                let errors = catalog::validate(&d.transport, &options).err().unwrap_or_default();
-                let wrong: Vec<_> = errors.iter().filter(|e| !e.ends_with(": required")).collect();
+                let errors = catalog::validate(&d.transport, &options)
+                    .err()
+                    .unwrap_or_default();
+                let wrong: Vec<_> = errors
+                    .iter()
+                    .filter(|e| !e.ends_with(": required"))
+                    .collect();
                 assert!(wrong.is_empty(), "{at}: {wrong:?}");
             }
         }
@@ -194,15 +222,28 @@ mod tests {
     fn the_legacy_types_resolve() {
         for (_, id, delivery, _) in LEGACY {
             let p = product(id).unwrap();
-            assert!(p.deliveries.iter().any(|d| d.id == *delivery), "{id} has no delivery {delivery}");
+            assert!(
+                p.deliveries.iter().any(|d| d.id == *delivery),
+                "{id} has no delivery {delivery}"
+            );
         }
     }
 
     #[test]
     fn resolve_picks_the_delivery_and_checks_the_transport() {
         let (p, d) = resolve("aws_s3", "aws_cloudtrail", None).unwrap();
-        assert_eq!((p.title.as_str(), d.id.as_str()), ("AWS CloudTrail", "s3_sqs"));
-        assert_eq!(resolve("aws_sqs", "aws_cloudtrail", Some("eventbridge_sqs")).unwrap().1.pre_vrl.as_deref(), Some(". = .detail"));
+        assert_eq!(
+            (p.title.as_str(), d.id.as_str()),
+            ("AWS CloudTrail", "s3_sqs")
+        );
+        assert_eq!(
+            resolve("aws_sqs", "aws_cloudtrail", Some("eventbridge_sqs"))
+                .unwrap()
+                .1
+                .pre_vrl
+                .as_deref(),
+            Some(". = .detail")
+        );
         assert!(resolve("kafka", "aws_cloudtrail", None).is_err());
         assert!(resolve("aws_sqs", "aws_cloudtrail", Some("s3_sqs")).is_err());
         assert!(resolve("aws_s3", "nope", None).is_err());
@@ -210,8 +251,12 @@ mod tests {
 
     #[test]
     fn presets_set_nested_paths_and_win() {
-        let mut options = json!({ "decoding": { "codec": "bytes" }, "x": 1 }).as_object().unwrap().clone();
-        let preset = json!({ "decoding.codec": "json", "sasl.enabled": true, "compression": "auto" });
+        let mut options = json!({ "decoding": { "codec": "bytes" }, "x": 1 })
+            .as_object()
+            .unwrap()
+            .clone();
+        let preset =
+            json!({ "decoding.codec": "json", "sasl.enabled": true, "compression": "auto" });
         apply_preset(&mut options, preset.as_object().unwrap());
         assert_eq!(
             Value::Object(options),

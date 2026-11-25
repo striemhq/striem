@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::graph::{Pipeline, RenderCtx, Transform, component};
-use crate::sinks::{BasicAuth, Sink, SinkCategory, SinkType, OCSF_INPUT};
+use crate::sinks::{BasicAuth, OCSF_INPUT, Sink, SinkCategory, SinkType};
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ClickhouseSettings {
@@ -77,7 +77,11 @@ impl Clickhouse {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            anyhow::bail!("ClickHouse table creation failed ({}): {}", status, body.trim());
+            anyhow::bail!(
+                "ClickHouse table creation failed ({}): {}",
+                status,
+                body.trim()
+            );
         }
         Ok(())
     }
@@ -98,10 +102,6 @@ impl Sink for Clickhouse {
 
     fn name(&self) -> String {
         format!("Clickhouse ({}.{})", self.database(), TABLE)
-    }
-
-    fn config(&self) -> SinkType {
-        self.sink_type(vec![OCSF_INPUT.to_string()])
     }
 
     fn pipeline(&self, _ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
@@ -125,5 +125,13 @@ impl Sink for Clickhouse {
 
     fn settings(&self) -> serde_json::Value {
         serde_json::to_value(&self.settings).unwrap_or_default()
+    }
+
+    fn public_settings(&self) -> serde_json::Value {
+        let mut settings = self.settings.clone();
+        if settings.password.as_deref().is_some_and(|p| !p.is_empty()) {
+            settings.password = Some(crate::catalog::REDACTED.to_string());
+        }
+        serde_json::to_value(settings).unwrap_or_default()
     }
 }

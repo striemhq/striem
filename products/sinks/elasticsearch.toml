@@ -1,0 +1,13 @@
+id = "elasticsearch"
+title = "Elasticsearch / OpenSearch"
+vendor = "Elastic"
+category = "destination"
+aliases = ["elastic", "opensearch", "elk"]
+description = "Index the OCSF event stream in Elasticsearch or OpenSearch."
+
+[[delivery]]
+id = "bulk"
+title = "Bulk API"
+transport = "elasticsearch"
+basic = ["endpoints", "auth", "bulk.index"]
+preset = { mode = "bulk" }

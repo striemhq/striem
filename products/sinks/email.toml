@@ -1,0 +1,30 @@
+id = "email"
+title = "Email"
+vendor = "Generic"
+category = "notification"
+aliases = ["mail", "smtp", "sendgrid", "mailgun"]
+description = "Send each alert as an email, through an email provider's HTTP API. Vector has no SMTP sink."
+
+[[delivery]]
+id = "http_api"
+title = "Provider HTTP API"
+transport = "http"
+description = "POSTs {to, from, subject, body}. Change the VRL to match your provider's API."
+basic = ["uri", "auth"]
+preset = { method = "post", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }
+vrl = "file:sinks/email.vrl"
+
+[[delivery.param]]
+name = "to"
+title = "To"
+required = true
+
+[[delivery.param]]
+name = "from"
+title = "From"
+required = true
+
+[[delivery.param]]
+name = "subject"
+title = "Subject"
+default = "StrIEM Alert"

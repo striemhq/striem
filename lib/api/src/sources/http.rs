@@ -44,8 +44,11 @@ impl HttpConfig {
         let Some(product_id) = self.product.clone() else {
             return Ok(());
         };
-        let (product, delivery) =
-            products::resolve(products::HTTP_TRANSPORT, &product_id, self.delivery.as_deref())?;
+        let (product, delivery) = products::resolve(
+            products::HTTP_TRANSPORT,
+            &product_id,
+            self.delivery.as_deref(),
+        )?;
         self.delivery = Some(delivery.id.clone());
         if self.vrl.trim().is_empty() {
             self.vrl = product.vrl_for(delivery).unwrap_or_default().to_string();
@@ -169,8 +172,7 @@ impl Source for HttpRoute {
         // Tag with the logsource metadata.
         pipeline.transforms.insert(
             logsource_id.clone(),
-            Transform::remap(logsource_meta(&source_id, &self.logsource()))
-                .with_inputs([route_id]),
+            Transform::remap(logsource_meta(&source_id, &self.logsource())).with_inputs([route_id]),
         );
 
         // Normalize to OCSF with the VRL that the user gives.

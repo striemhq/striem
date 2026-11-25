@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Catalog, OptionNode, Values, View, childView, isBasic, isRelevant, isUnset, pickVariant, resolve } from "./catalog";
+import { OptionCatalog, OptionNode, Values, View, childView, isBasic, isRelevant, isUnset, pickVariant, resolve, stillRequired } from "./catalog";
 
 interface ObjectFieldsProps {
   schema: Record<string, OptionNode>;
   values: Values;
   onChange: (values: Values) => void;
-  catalog: Catalog;
+  catalog: OptionCatalog;
   /** What to show: basic or advanced mode, and the hidden (preset) options. Shows all by default. */
   view?: View;
   /** The dotted path of this object, for input ids. */
@@ -15,6 +15,19 @@ interface ObjectFieldsProps {
 }
 
 const SHOW_ALL: View = { advanced: true };
+
+/** The value without the hidden (preset) paths in it. */
+function withoutHidden(value: unknown, hidden: string[] | undefined): unknown {
+  if (!hidden || !value || typeof value !== "object" || Array.isArray(value)) return value;
+  const out: Values = {};
+  for (const [key, inner] of Object.entries(value as Values)) {
+    if (hidden.includes(key)) continue;
+    const nested = hidden.filter((p) => p.startsWith(`${key}.`)).map((p) => p.slice(key.length + 1));
+    const kept = withoutHidden(inner, nested.length ? nested : undefined);
+    if (!isUnset(kept)) out[key] = kept;
+  }
+  return out;
+}
 
 /**
  * The fields of an object option: the required options, then the basic ones,
@@ -24,13 +37,20 @@ const SHOW_ALL: View = { advanced: true };
  */
 export function ObjectFields({ schema, values, onChange, catalog, view = SHOW_ALL, path = "" }: ObjectFieldsProps) {
   const entries = Object.entries(schema)
-    .map(([name, raw]) => [name, resolve(raw, catalog)] as const)
+    .map(([name, raw]) => {
+      const node = resolve(raw, catalog);
+      // A required group whose required fields are all preset needs nothing from the user.
+      return [name, node.required && !stillRequired(name, node, values[name], view, catalog) ? { ...node, required: false } : node] as const;
+    })
     .filter(([name]) => !(view.hidden ?? []).includes(name))
     .filter(([, node]) => isRelevant(node, schema, values, catalog));
   const required = entries.filter(([, node]) => node.required);
   const basic = entries.filter(([name, node]) => !node.required && isBasic(name, node, view.basic));
   const advanced = entries.filter(([name, node]) => !isBasic(name, node, view.basic));
-  const hiddenSet = view.advanced ? 0 : advanced.filter(([name]) => !isUnset(values[name])).length;
+  // Advanced values the user set; a preset's values do not count.
+  const hiddenSet = view.advanced
+    ? 0
+    : advanced.filter(([name]) => !isUnset(withoutHidden(values[name], childView(view, name).hidden))).length;
   const setOne = (name: string, value: unknown) => {
     const next = { ...values };
     if (value === undefined) delete next[name];
@@ -79,7 +99,7 @@ interface OptionFieldProps {
   node: OptionNode;
   value: unknown;
   onChange: (value: unknown) => void;
-  catalog: Catalog;
+  catalog: OptionCatalog;
   view?: View;
   path: string;
 }
@@ -230,7 +250,7 @@ function UnionFields({
   node: OptionNode;
   value: Values;
   onChange: (value: unknown) => void;
-  catalog: Catalog;
+  catalog: OptionCatalog;
   view: View;
   path: string;
 }) {

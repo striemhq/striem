@@ -1,0 +1,13 @@
+id = "google_cloud_storage"
+title = "Google Cloud Storage archive"
+vendor = "Google"
+category = "destination"
+aliases = ["gcs", "gcp", "archive"]
+description = "Keep the OCSF event stream as gzipped JSON lines in a GCS bucket."
+
+[[delivery]]
+id = "gcs"
+title = "GCS bucket"
+transport = "gcp_cloud_storage"
+basic = ["bucket", "key_prefix", "credentials_path"]
+preset = { "encoding.codec" = "json", "framing.method" = "newline_delimited", compression = "gzip" }

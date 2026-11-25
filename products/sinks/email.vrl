@@ -1,0 +1,2 @@
+body = string(.finding_info.title) ?? string(.message) ?? "Alert"
+. = { "to": {{to}}, "from": {{from}}, "subject": {{subject}}, "body": body }

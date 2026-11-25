@@ -321,6 +321,52 @@ def aws_auth(flat):
     return union
 
 
+def share_and_mark(components, basic, kind):
+    """Moves each top-level option group that two or more components share to
+    the shared groups (gives them), and sets the `basic` flags. `components`
+    maps a name to `{"options": ...}`; `basic` is that kind's BASIC table.
+    Also used by gen_vector_sinks.py."""
+    by_structure = collections.defaultdict(list)
+    for name, comp in components.items():
+        for option, node in comp["options"].items():
+            key = (option, json.dumps(structure(node), sort_keys=True))
+            by_structure[key].append(name)
+
+    shared = {}
+    taken = set()
+    # The largest group of an option name gets the plain name.
+    for (option, _), users in sorted(by_structure.items(), key=lambda kv: (kv[0][0], -len(kv[1]))):
+        if len(users) < 2:
+            continue
+        node = components[users[0]]["options"][option]
+        aws_family = all(u.startswith("aws_") for u in users)
+        if node["type"] not in ("object", "map") and not aws_family:
+            continue
+        group = group_name(option, users, taken)
+        if group == "aws_auth":
+            node = aws_auth(node)
+        shared[group] = node
+        for user in users:
+            components[user]["options"][option] = {"$ref": group}
+
+    for name, group in shared.items():
+        if group.get("options"):
+            mark_basic(group["options"], None, f"shared.{name}.")
+        for variant in (group.get("variants") or {}).values():
+            mark_basic(variant["options"], None, f"shared.{name}.")
+    for name, comp in components.items():
+        listed = basic.get(name)
+        if listed is not None:
+            missing = [p for p in listed if p.split(".")[0] not in comp["options"]]
+            if missing:
+                raise SystemExit(f"BASIC[{name!r}] names unknown options: {missing}")
+        mark_basic(comp["options"], listed, f"{name}.")
+    unknown = set(basic) - set(components)
+    if unknown:
+        raise SystemExit(f"BASIC names unknown {kind}: {sorted(unknown)}")
+    return shared
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("docs", help="path to vector/website/data/docs.json")
@@ -364,45 +410,7 @@ def main():
         if ports and "<component_id>" not in ports and "logs" in ports:
             sources[name]["log_output"] = "logs"
 
-    # Move each top-level option that two or more sources share to "shared".
-    by_structure = collections.defaultdict(list)
-    for name, src in sources.items():
-        for option, node in src["options"].items():
-            key = (option, json.dumps(structure(node), sort_keys=True))
-            by_structure[key].append(name)
-
-    shared = {}
-    taken = set()
-    # The largest group of an option name gets the plain name.
-    for (option, _), users in sorted(by_structure.items(), key=lambda kv: (kv[0][0], -len(kv[1]))):
-        if len(users) < 2:
-            continue
-        node = sources[users[0]]["options"][option]
-        aws_family = all(u.startswith("aws_") for u in users)
-        if node["type"] not in ("object", "map") and not aws_family:
-            continue
-        group = group_name(option, users, taken)
-        if group == "aws_auth":
-            node = aws_auth(node)
-        shared[group] = node
-        for user in users:
-            sources[user]["options"][option] = {"$ref": group}
-
-    for name, group in shared.items():
-        if group.get("options"):
-            mark_basic(group["options"], None, f"shared.{name}.")
-        for variant in (group.get("variants") or {}).values():
-            mark_basic(variant["options"], None, f"shared.{name}.")
-    for name, src in sources.items():
-        listed = BASIC.get(name)
-        if listed is not None:
-            missing = [p for p in listed if p.split(".")[0] not in src["options"]]
-            if missing:
-                raise SystemExit(f"BASIC[{name!r}] names unknown options: {missing}")
-        mark_basic(src["options"], listed, f"{name}.")
-    unknown = set(BASIC) - set(sources)
-    if unknown:
-        raise SystemExit(f"BASIC names unknown sources: {sorted(unknown)}")
+    shared = share_and_mark(sources, BASIC, "sources")
 
     catalog = {
         "generated_by": "scripts/gen_vector_sources.py",

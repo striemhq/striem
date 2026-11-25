@@ -1,0 +1,30 @@
+id = "slack"
+title = "Slack"
+vendor = "Slack"
+category = "notification"
+aliases = ["chat", "chatops"]
+description = "Post each alert to a Slack channel."
+
+[[delivery]]
+id = "webhook"
+title = "Incoming webhook"
+transport = "http"
+description = "A Slack app's incoming webhook URL. The webhook picks the channel."
+basic = ["uri"]
+preset = { method = "post", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }
+vrl = "file:sinks/text_payload.vrl"
+
+[[delivery]]
+id = "bot"
+title = "Bot token (chat.postMessage)"
+transport = "http"
+description = "A bot token with the chat:write scope. It can post to any channel the bot is in."
+basic = ["auth.token"]
+preset = { uri = "https://slack.com/api/chat.postMessage", method = "post", "auth.strategy" = "bearer", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }
+vrl = "file:sinks/slack_bot.vrl"
+
+[[delivery.param]]
+name = "channel"
+title = "Channel"
+description = "The channel name (#alerts) or id."
+required = true

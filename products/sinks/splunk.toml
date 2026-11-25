@@ -1,0 +1,13 @@
+id = "splunk"
+title = "Splunk"
+vendor = "Splunk"
+category = "destination"
+aliases = ["hec", "siem"]
+description = "Forward the OCSF event stream to Splunk's HTTP Event Collector."
+
+[[delivery]]
+id = "hec"
+title = "HTTP Event Collector"
+transport = "splunk_hec_logs"
+basic = ["endpoint", "default_token", "index", "sourcetype"]
+preset = { "encoding.codec" = "json" }

@@ -1,5 +1,6 @@
 use crate::ApiState;
 use crate::graph::{Component, RenderCtx, Transform, VectorConfig};
+use crate::sinks::{ALERTS_INPUT, OCSF_INPUT, Sink, SinkCategory};
 use axum::{Router, extract::State, routing::get};
 use striem_config::StrIEMConfig;
 use toml::toml;
@@ -24,8 +25,9 @@ fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
     );
 
     cfg.transforms.insert(
-        "final-ocsf".to_string(),
-        Transform::remap(/*r#"
+        OCSF_INPUT.to_string(),
+        Transform::remap(
+            /*r#"
           categories = {
             "1": "system",
             "2": "findings",
@@ -113,14 +115,18 @@ fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
             "8001": "drone_flights_activity",
             "8002": "airborne_broadcast_activity"
             }*/
-            format!("ocsf = {}\n{}", include_str!("../ocsf_class_category.json"),
-            r#"class_uid = to_string(.class_uid) ?? "0"
+            format!(
+                "ocsf = {}\n{}",
+                include_str!("../ocsf_class_category.json"),
+                r#"class_uid = to_string(.class_uid) ?? "0"
             category_uid = to_string(.category_uid) ?? "0"
 
             %ocsf = {}
             %ocsf.class = get(ocsf.classes, [class_uid]) ?? null
             %ocsf.category = get(ocsf.categories, [category_uid]) ?? null
-            "#))
+            "#
+            ),
+        )
         .with_inputs(["ocsf-*"]),
     );
 
@@ -195,6 +201,24 @@ fn apply_destination(cfg: &mut VectorConfig, config: &StrIEMConfig) -> Option<St
     vector.http.as_ref().map(|http| http.address().to_string())
 }
 
+/// Adds the `alerts` stream that notifications read, when there is one: the
+/// Detection Findings (class 2004) in the OCSF stream. The detection service's
+/// findings come back through the `ocsf-striem` source (see
+/// [`apply_destination`]), so they are in it with every other OCSF event.
+/// With no notification the filter is left out, because Vector warns about a
+/// transform with no consumers.
+fn add_alerts(cfg: &mut VectorConfig, sinks: &[Box<dyn Sink>]) {
+    if sinks
+        .iter()
+        .any(|s| s.category() == SinkCategory::Notification)
+    {
+        cfg.transforms.insert(
+            ALERTS_INPUT.to_string(),
+            Transform::filter(".class_uid == 2004").with_inputs([OCSF_INPUT]),
+        );
+    }
+}
+
 async fn get_vector_config(
     State(state): State<ApiState>,
 ) -> Result<String, (axum::http::StatusCode, String)> {
@@ -205,28 +229,93 @@ async fn get_vector_config(
 
     let ctx = RenderCtx { http_address };
 
-    let internal = |e: anyhow::Error| {
-        (
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            e.to_string(),
-        )
-    };
+    let internal =
+        |e: anyhow::Error| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string());
 
     for source in state.sources.read().await.iter() {
         cfg.merge(source.pipeline(&ctx).map_err(internal)?);
     }
-    for sink in state.sinks.read().await.iter() {
+    let sinks = state.sinks.read().await;
+    for sink in sinks.iter() {
         cfg.merge(sink.pipeline(&ctx).map_err(internal)?);
     }
+    add_alerts(&mut cfg, &sinks);
 
-    toml::to_string(&cfg).map_err(|e| {
-        (
-            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
-            e.to_string(),
-        )
-    })
+    toml::to_string(&cfg)
+        .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))
 }
 
 pub fn create_router() -> axum::Router<ApiState> {
     Router::new().route("/", get(get_vector_config))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use striem_config::{HostConfig, api::ApiConfig};
+
+    fn config() -> StrIEMConfig {
+        StrIEMConfig {
+            db: None,
+            detections: None,
+            detection: None,
+            input: HostConfig::default(),
+            output: None,
+            storage: None,
+            api: ApiConfig::default(),
+            fqdn: None,
+        }
+    }
+
+    fn sink(kind: &str, config: serde_json::Value) -> Box<dyn Sink> {
+        (kind.to_string(), "s1".to_string(), config)
+            .try_into()
+            .unwrap()
+    }
+
+    /// Renders the config with these sinks, as the handler does.
+    fn render(sinks: &[Box<dyn Sink>]) -> toml::Value {
+        let mut cfg = boilerplate(&config());
+        for s in sinks {
+            cfg.merge(s.pipeline(&RenderCtx::default()).unwrap());
+        }
+        add_alerts(&mut cfg, sinks);
+        toml::from_str(&toml::to_string(&cfg).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn notifications_read_the_findings_in_the_ocsf_stream() {
+        let rendered = render(&[sink("webhook", serde_json::json!({ "url": "https://h/x" }))]);
+        let alerts = &rendered["transforms"][ALERTS_INPUT];
+        assert_eq!(alerts["type"].as_str(), Some("filter"));
+        assert_eq!(alerts["inputs"][0].as_str(), Some(OCSF_INPUT));
+        assert_eq!(alerts["condition"].as_str(), Some(".class_uid == 2004"));
+
+        // Every input of every component is in the config.
+        let known = |id: &str| {
+            ["sources", "transforms"]
+                .iter()
+                .any(|kind| rendered[kind].get(id).is_some())
+        };
+        for kind in ["transforms", "sinks"] {
+            for (id, component) in rendered[kind].as_table().unwrap() {
+                for input in component["inputs"].as_array().unwrap() {
+                    let input = input.as_str().unwrap();
+                    // `ocsf-*` and `logsource-*` are wildcards.
+                    if !input.ends_with('*') {
+                        assert!(
+                            known(input),
+                            "{id} reads {input}, which is not in the config"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_notifications_there_is_no_alerts_filter() {
+        let rendered = render(&[sink("file", serde_json::json!({ "path": "/data" }))]);
+        assert!(rendered["transforms"].get(ALERTS_INPUT).is_none());
+    }
 }

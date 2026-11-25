@@ -1,0 +1,14 @@
+id = "discord"
+title = "Discord"
+vendor = "Discord"
+category = "notification"
+aliases = ["chat"]
+description = "Post each alert to a Discord channel."
+
+[[delivery]]
+id = "webhook"
+title = "Channel webhook"
+transport = "http"
+basic = ["uri"]
+preset = { method = "post", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }
+vrl = "file:sinks/discord.vrl"

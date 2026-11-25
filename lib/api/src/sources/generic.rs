@@ -76,8 +76,9 @@ pub(crate) fn apply_product(kind: &str, config: &mut GenericConfig) -> Result<()
 /// preprocessing come from the product. Its component ids do not change,
 /// because the product id is the old type name.
 pub(crate) fn migrate(kind: &str, config: Value) -> Option<(String, Value)> {
-    let (_, product_id, delivery_id, name_from) =
-        products::LEGACY.iter().find(|(legacy, ..)| *legacy == kind)?;
+    let (_, product_id, delivery_id, name_from) = products::LEGACY
+        .iter()
+        .find(|(legacy, ..)| *legacy == kind)?;
     let product = products::product(product_id)?;
     let delivery = product.deliveries.iter().find(|d| d.id == *delivery_id)?;
     let transport = delivery.transport.clone();
@@ -142,7 +143,8 @@ impl GenericSource {
         }
         // The generated config already reads stdin (file descriptor 0) with its
         // placeholder source, and Vector lets only one component claim it.
-        if kind == "file_descriptor" && config.options.get("fd").and_then(Value::as_u64) == Some(0) {
+        if kind == "file_descriptor" && config.options.get("fd").and_then(Value::as_u64) == Some(0)
+        {
             bail!("file descriptor 0 (stdin) is already used by the generated config");
         }
         Ok(Self { id, kind, config })
@@ -155,14 +157,20 @@ impl Source for GenericSource {
     }
 
     fn name(&self) -> String {
-        self.config.name.clone().filter(|n| !n.is_empty()).unwrap_or_else(|| {
-            let product = self.config.product.as_deref().and_then(products::product);
-            let title = match product {
-                Some(p) => p.title.as_str(),
-                None => catalog::spec(&self.kind).map_or(self.kind.as_str(), |s| s.title.as_str()),
-            };
-            format!("{title} ({})", self.id)
-        })
+        self.config
+            .name
+            .clone()
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| {
+                let product = self.config.product.as_deref().and_then(products::product);
+                let title = match product {
+                    Some(p) => p.title.as_str(),
+                    None => {
+                        catalog::spec(&self.kind).map_or(self.kind.as_str(), |s| s.title.as_str())
+                    }
+                };
+                format!("{title} ({})", self.id)
+            })
     }
 
     fn sourcetype(&self) -> SourceType {
@@ -172,7 +180,10 @@ impl Source for GenericSource {
     /// The product, when the source is for one, so its components are named
     /// for what the events are (`source-aws_cloudtrail_<id>`).
     fn component_type(&self) -> String {
-        self.config.product.clone().unwrap_or_else(|| self.kind.clone())
+        self.config
+            .product
+            .clone()
+            .unwrap_or_else(|| self.kind.clone())
     }
 
     fn product(&self) -> Option<String> {
@@ -206,7 +217,11 @@ impl Source for GenericSource {
     fn source_output(&self) -> Option<String> {
         let spec = catalog::spec(&self.kind)?;
         spec.log_output.clone().or_else(|| {
-            let multiple = self.config.options.get("multiple_outputs").and_then(Value::as_bool);
+            let multiple = self
+                .config
+                .options
+                .get("multiple_outputs")
+                .and_then(Value::as_bool);
             (multiple == Some(true)).then(|| "logs".to_string())
         })
     }
@@ -221,7 +236,11 @@ impl Source for GenericSource {
     }
 
     fn preprocess(&self) -> Option<Transform> {
-        self.config.preprocess.as_ref().filter(|v| !v.trim().is_empty()).map(|v| Transform::remap(v.clone()))
+        self.config
+            .preprocess
+            .as_ref()
+            .filter(|v| !v.trim().is_empty())
+            .map(|v| Transform::remap(v.clone()))
     }
 }
 
@@ -247,7 +266,9 @@ mod tests {
 
     #[test]
     fn invalid_options_or_missing_vrl_are_rejected() {
-        let err = kafka(json!({ "bootstrap_servers": "k:9092" })).err().unwrap();
+        let err = kafka(json!({ "bootstrap_servers": "k:9092" }))
+            .err()
+            .unwrap();
         assert!(err.to_string().contains("group_id: required"), "{err}");
 
         let no_vrl = GenericSource::new(
@@ -264,7 +285,9 @@ mod tests {
 
     #[test]
     fn the_pipeline_uses_the_options_and_the_user_vrl() {
-        let source = kafka(json!({ "bootstrap_servers": "k:9092", "group_id": "g", "topics": ["t"] })).unwrap();
+        let source =
+            kafka(json!({ "bootstrap_servers": "k:9092", "group_id": "g", "topics": ["t"] }))
+                .unwrap();
         assert_eq!(source.sourcetype().to_string(), "kafka");
         assert_eq!(source.name(), "Firewall topic");
         assert!(source.preprocess().is_none());
@@ -273,7 +296,10 @@ mod tests {
         let source_id = naming::source("kafka", "k1");
         let rendered = toml::to_string(&pipeline.sources[&source_id]).unwrap();
         assert!(rendered.contains("type = \"kafka\""), "{rendered}");
-        assert!(rendered.contains("bootstrap_servers = \"k:9092\""), "{rendered}");
+        assert!(
+            rendered.contains("bootstrap_servers = \"k:9092\""),
+            "{rendered}"
+        );
 
         let ocsf = toml::to_string(&pipeline.transforms[&naming::ocsf("kafka", "k1")]).unwrap();
         assert!(ocsf.contains(".class_uid = 4001"), "{ocsf}");
@@ -296,11 +322,21 @@ mod tests {
         )
         .unwrap();
         let pipeline = otel.pipeline(&RenderCtx::default()).unwrap();
-        let logsource = toml::to_string(&pipeline.transforms[&naming::logsource("opentelemetry", "o1")]).unwrap();
-        assert!(logsource.contains(&format!("\"{}.logs\"", naming::source("opentelemetry", "o1"))), "{logsource}");
+        let logsource =
+            toml::to_string(&pipeline.transforms[&naming::logsource("opentelemetry", "o1")])
+                .unwrap();
+        assert!(
+            logsource.contains(&format!(
+                "\"{}.logs\"",
+                naming::source("opentelemetry", "o1")
+            )),
+            "{logsource}"
+        );
 
         // A Kafka source reads the default output.
-        let source = kafka(json!({ "bootstrap_servers": "k:9092", "group_id": "g", "topics": ["t"] })).unwrap();
+        let source =
+            kafka(json!({ "bootstrap_servers": "k:9092", "group_id": "g", "topics": ["t"] }))
+                .unwrap();
         assert!(source.source_output().is_none());
     }
 
@@ -312,20 +348,36 @@ mod tests {
         });
         let (kind, migrated) = migrate("okta", old).unwrap();
         assert_eq!(kind, "okta");
-        assert_eq!(migrated["options"], json!({ "domain": "acme.okta.com", "token": "t" }));
+        assert_eq!(
+            migrated["options"],
+            json!({ "domain": "acme.okta.com", "token": "t" })
+        );
         assert_eq!(migrated["name"], "acme.okta.com");
-        assert_eq!(migrated["logsource"], json!({ "vendor": "okta", "product": "audit" }));
+        assert_eq!(
+            migrated["logsource"],
+            json!({ "vendor": "okta", "product": "audit" })
+        );
         assert_eq!(migrated["product"], "okta");
-        assert_eq!(migrated["vrl"].as_str(), products::product("okta").unwrap().vrl.as_deref());
+        assert_eq!(
+            migrated["vrl"].as_str(),
+            products::product("okta").unwrap().vrl.as_deref()
+        );
 
         // A new-shape config is left as it is; a type that was never a
         // dedicated source is not a legacy one.
         let new = json!({ "vrl": ".", "options": { "domain": "d", "token": "t" } });
-        assert_eq!(migrate("okta", new.clone()), Some(("okta".to_string(), new)));
+        assert_eq!(
+            migrate("okta", new.clone()),
+            Some(("okta".to_string(), new))
+        );
         assert_eq!(migrate("kafka", json!({ "a": 1 })), None);
 
-        let source = GenericSource::new("okta".into(), "o1".into(), serde_json::from_value(migrated).unwrap())
-            .unwrap();
+        let source = GenericSource::new(
+            "okta".into(),
+            "o1".into(),
+            serde_json::from_value(migrated).unwrap(),
+        )
+        .unwrap();
         assert_eq!(source.name(), "acme.okta.com");
         assert_eq!(source.sourcetype().to_string(), "okta");
         assert_eq!(source.output(), naming::ocsf("okta", "o1"));
@@ -343,7 +395,10 @@ mod tests {
         let (kind, mut migrated) = migrate("aws_cloudtrail", old).unwrap();
         assert_eq!(kind, "aws_s3");
         let product = products::product("aws_cloudtrail").unwrap();
-        assert_eq!(migrated["vrl"].as_str(), Some(product.vrl.as_deref().unwrap_or_default()));
+        assert_eq!(
+            migrated["vrl"].as_str(),
+            Some(product.vrl.as_deref().unwrap_or_default())
+        );
         if product.vrl.is_none() {
             // The mapping is left out of this build (it did not compile; see
             // products.json `skipped_vrl`). The source is skipped at load...
@@ -353,15 +408,22 @@ mod tests {
             migrated["vrl"] = json!(".class_uid = 6003");
         }
         let vrl = migrated["vrl"].as_str().unwrap().to_string();
-        let source = GenericSource::new(kind, "ct1".into(), serde_json::from_value(migrated).unwrap()).unwrap();
+        let source = GenericSource::new(
+            kind,
+            "ct1".into(),
+            serde_json::from_value(migrated).unwrap(),
+        )
+        .unwrap();
         assert_eq!(source.name(), "https://sqs.us-east-1.amazonaws.com/1/trail");
         assert_eq!(source.product().as_deref(), Some("aws_cloudtrail"));
 
         let pipeline = source.pipeline(&RenderCtx::default()).unwrap();
-        let raw = toml::to_string(&pipeline.sources[&naming::source("aws_cloudtrail", "ct1")]).unwrap();
+        let raw =
+            toml::to_string(&pipeline.sources[&naming::source("aws_cloudtrail", "ct1")]).unwrap();
         assert!(raw.contains("type = \"aws_s3\""), "{raw}");
         assert!(raw.contains("compression = \"auto\""), "{raw}");
-        let pre = toml::to_string(&pipeline.transforms[&naming::pre("aws_cloudtrail", "ct1")]).unwrap();
+        let pre =
+            toml::to_string(&pipeline.transforms[&naming::pre("aws_cloudtrail", "ct1")]).unwrap();
         assert!(pre.contains(".Records"), "{pre}");
         let ocsf = &pipeline.transforms[&naming::ocsf("aws_cloudtrail", "ct1")];
         assert_eq!(ocsf.source.as_deref(), Some(vrl.as_str()));
@@ -404,11 +466,18 @@ mod tests {
         }))
         .unwrap();
         apply_product("syslog", &mut s1).unwrap();
-        assert!(GenericSource::new("syslog".into(), "s".into(), s1).err().unwrap().to_string().contains("VRL"));
+        assert!(
+            GenericSource::new("syslog".into(), "s".into(), s1)
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("VRL")
+        );
 
         // The delivery must use the source's transport.
         let mut wrong: GenericConfig =
-            serde_json::from_value(json!({ "product": "aws_cloudtrail", "delivery": "s3_sqs" })).unwrap();
+            serde_json::from_value(json!({ "product": "aws_cloudtrail", "delivery": "s3_sqs" }))
+                .unwrap();
         assert!(apply_product("kafka", &mut wrong).is_err());
     }
 
@@ -429,7 +498,10 @@ mod tests {
             "sasl": { "enabled": true, "username": "u", "password": "p" }
         }))
         .unwrap();
-        assert_eq!(source.public_config().unwrap()["options"]["sasl"]["password"], catalog::REDACTED);
+        assert_eq!(
+            source.public_config().unwrap()["options"]["sasl"]["password"],
+            catalog::REDACTED
+        );
         let saved = serde_json::to_value(source.config()).unwrap();
         assert_eq!(saved["options"]["sasl"]["password"], "p");
     }

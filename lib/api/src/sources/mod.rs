@@ -46,7 +46,9 @@ impl<'de> Deserialize<'de> for SourceType {
             "http" => SourceType::Http,
             kind if catalog::spec(kind).is_some() => SourceType::Vector(name),
             _ => {
-                return Err(serde::de::Error::custom(format!("unknown source type '{name}'")));
+                return Err(serde::de::Error::custom(format!(
+                    "unknown source type '{name}'"
+                )));
             }
         })
     }
@@ -179,10 +181,7 @@ fn logsource_meta(source_id: &str, logsource: &Logsource) -> String {
 
 /// Builds the standard `source -> [pre ->] logsource -> ocsf` chain. Every
 /// source that inputs through its own Vector source component uses this chain.
-fn standard_pipeline<S: Source + ?Sized>(
-    src: &S,
-    ctx: &RenderCtx,
-) -> anyhow::Result<Pipeline> {
+fn standard_pipeline<S: Source + ?Sized>(src: &S, ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
     let sourcetype = src.component_type();
     let id = src.id();
 
@@ -215,8 +214,7 @@ fn standard_pipeline<S: Source + ?Sized>(
 
     pipeline.transforms.insert(
         logsource_id.clone(),
-        Transform::remap(logsource_meta(&source_id, &src.logsource()))
-            .with_inputs([tagged_input]),
+        Transform::remap(logsource_meta(&source_id, &src.logsource())).with_inputs([tagged_input]),
     );
     pipeline
         .transforms
@@ -233,7 +231,8 @@ impl TryInto<Box<dyn Source>> for ExistingSource {
         let (sourcetype, id, config) = self;
         // A source type from before products (the old Okta and CloudTrail
         // sources) rebuilds as its product's catalog source.
-        let (kind, config) = generic::migrate(&sourcetype, config.clone()).unwrap_or((sourcetype, config));
+        let (kind, config) =
+            generic::migrate(&sourcetype, config.clone()).unwrap_or((sourcetype, config));
         match kind.as_str() {
             "http" | "http_server" => Ok(Box::new(http::HttpRoute {
                 id,
@@ -337,7 +336,8 @@ async fn add_source(
     let bad_request = |e: anyhow::Error| (axum::http::StatusCode::BAD_REQUEST, e.to_string());
     let source: Box<dyn Source> = match sourcetype {
         SourceType::Http => {
-            let mut cfg: http::HttpConfig = serde_json::from_value(config).map_err(|e| bad_request(e.into()))?;
+            let mut cfg: http::HttpConfig =
+                serde_json::from_value(config).map_err(|e| bad_request(e.into()))?;
             cfg.apply_product().map_err(bad_request)?;
             Box::new(http::HttpRoute::new(id, cfg).map_err(bad_request)?)
         }
@@ -425,7 +425,6 @@ fn http_pipeline_terminates_at_ocsf_node() {
 
     let ctx = RenderCtx {
         http_address: Some("0.0.0.0:8080".to_string()),
-        ..Default::default()
     };
     let pipeline = source.pipeline(&ctx).unwrap();
 
@@ -444,7 +443,6 @@ fn merged_graph_dedupes_http_listener_and_serializes() {
 
     let ctx = RenderCtx {
         http_address: Some("0.0.0.0:8080".to_string()),
-        ..Default::default()
     };
 
     // A CloudTrail source as the API saves it now: an aws_s3 source for the
@@ -498,7 +496,10 @@ fn merged_graph_dedupes_http_listener_and_serializes() {
     let okta_ocsf = toml::to_string(&cfg.transforms["ocsf-okta_okta1"]).unwrap();
     assert!(okta_ocsf.contains("Okta System Log"), "{okta_ocsf}");
     let okta_source = toml::to_string(&cfg.sources["source-okta_okta1"]).unwrap();
-    assert!(okta_source.contains("domain = \"acme.okta.com\""), "{okta_source}");
+    assert!(
+        okta_source.contains("domain = \"acme.okta.com\""),
+        "{okta_source}"
+    );
 
     // The full document goes to TOML and back with no change.
     let rendered = toml::to_string(&cfg).unwrap();

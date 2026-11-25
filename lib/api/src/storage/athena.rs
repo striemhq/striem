@@ -66,7 +66,10 @@ impl Storage for Athena {
     }
 
     fn name(&self) -> String {
-        format!("AWS Athena ({}, {})", self.settings.database, self.settings.region)
+        format!(
+            "AWS Athena ({}, {})",
+            self.settings.database, self.settings.region
+        )
     }
 
     fn settings(&self) -> Value {

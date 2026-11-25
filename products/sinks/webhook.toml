@@ -1,0 +1,13 @@
+id = "webhook"
+title = "Webhook"
+vendor = "Generic"
+category = "notification"
+aliases = ["http", "post", "soar"]
+description = "POST each alert, as OCSF JSON, to any URL."
+
+[[delivery]]
+id = "http"
+title = "HTTP POST"
+transport = "http"
+basic = ["uri", "auth"]
+preset = { method = "post", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }

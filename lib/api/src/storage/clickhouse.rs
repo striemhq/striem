@@ -112,7 +112,11 @@ impl Clickhouse {
             ("output_format_json_quote_64bit_integers".into(), "0".into()),
         ];
         query.extend(settings.iter().map(|(k, v)| (k.to_string(), v.clone())));
-        query.extend(params.iter().map(|(k, v)| (format!("param_{k}"), v.clone())));
+        query.extend(
+            params
+                .iter()
+                .map(|(k, v)| (format!("param_{k}"), v.clone())),
+        );
 
         let mut request = self
             .client
@@ -241,7 +245,10 @@ impl StrIEMData for Clickhouse {
         let mut rows = self
             .query(
                 &sql,
-                &[("id", id.to_string()), ("class", DETECTION_FINDING.to_string())],
+                &[
+                    ("id", id.to_string()),
+                    ("class", DETECTION_FINDING.to_string()),
+                ],
                 &[],
             )
             .await?;
@@ -345,9 +352,9 @@ mod tests {
                 "/",
                 axum::routing::post(
                     move |State(seen): State<Arc<Mutex<Vec<Seen>>>>,
-                     Query(query): Query<HashMap<String, String>>,
-                     headers: axum::http::HeaderMap,
-                     sql: String| async move {
+                          Query(query): Query<HashMap<String, String>>,
+                          headers: axum::http::HeaderMap,
+                          sql: String| async move {
                         seen.lock().unwrap().push(Seen {
                             query,
                             sql,
@@ -388,7 +395,10 @@ mod tests {
         let start = DateTime::<Utc>::from_timestamp_millis(1_600_000_000_000).unwrap();
         let end = DateTime::<Utc>::from_timestamp_millis(1_800_000_000_000).unwrap();
 
-        let alerts = storage(&endpoint).list_alerts(start, end, 10).await.unwrap();
+        let alerts = storage(&endpoint)
+            .list_alerts(start, end, 10)
+            .await
+            .unwrap();
         assert_eq!(alerts.len(), 2);
         assert_eq!(alerts[0].id, "0190-a");
         assert_eq!(alerts[0].severity, "High");
@@ -411,25 +421,42 @@ mod tests {
     #[tokio::test]
     async fn an_alert_is_looked_up_by_its_primary_key() {
         let (endpoint, seen) = mock("{\"_event_id\":\"x\",\"class_uid\":2004,\"time\":1}\n").await;
-        let alert = storage(&endpoint).get_alert("x", None).await.unwrap().unwrap();
+        let alert = storage(&endpoint)
+            .get_alert("x", None)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(alert["class_uid"], 2004);
         assert!(alert.get("_event_id").is_none());
 
         let request = seen.lock().unwrap()[0].clone();
-        assert!(request.sql.contains("_event_id = toUUIDOrNull({id:String})"));
+        assert!(
+            request
+                .sql
+                .contains("_event_id = toUUIDOrNull({id:String})")
+        );
         assert_eq!(request.query["param_id"], "x");
     }
 
     #[tokio::test]
     async fn a_missing_alert_is_none() {
         let (endpoint, _) = mock("").await;
-        assert!(storage(&endpoint).get_alert("x", None).await.unwrap().is_none());
+        assert!(
+            storage(&endpoint)
+                .get_alert("x", None)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
     async fn search_is_read_only_and_capped() {
         let (endpoint, seen) = mock("{\"n\":1}\n{\"n\":2}\n{\"n\":3}\n").await;
-        let rows = storage(&endpoint).search("SELECT n FROM t", 2).await.unwrap();
+        let rows = storage(&endpoint)
+            .search("SELECT n FROM t", 2)
+            .await
+            .unwrap();
         assert_eq!(rows, json!([{ "n": 1 }, { "n": 2 }]));
 
         let request = seen.lock().unwrap()[0].clone();
@@ -448,7 +475,10 @@ mod tests {
         let app = axum::Router::new().route(
             "/",
             axum::routing::post(|| async {
-                (axum::http::StatusCode::BAD_REQUEST, "Code: 62. Syntax error")
+                (
+                    axum::http::StatusCode::BAD_REQUEST,
+                    "Code: 62. Syntax error",
+                )
             }),
         );
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

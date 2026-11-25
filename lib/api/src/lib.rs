@@ -1,4 +1,5 @@
 mod alerts;
+pub(crate) mod catalog;
 mod data;
 mod detections;
 pub mod features;
@@ -25,9 +26,9 @@ use tokio::sync::RwLock;
 use striem_config::StrIEMConfig;
 
 use data::{NoData, StrIEMData};
-use storage::Storage;
 use sinks::Sink;
 use sources::Source;
+use storage::Storage;
 use store::Store;
 
 use striem_detection::sigma_collection_client::SigmaCollectionClient;

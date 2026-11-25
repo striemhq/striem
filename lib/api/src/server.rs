@@ -29,7 +29,9 @@ use striem_config::StrIEMConfig;
 use striem_common::SysMessage;
 
 use crate::{
-    ApiState, features::feature_flag_middleware, routes::create_router,
+    ApiState,
+    features::feature_flag_middleware,
+    routes::create_router,
     store::{JsonFileStore, STORE_FILE, Store},
 };
 

@@ -1,0 +1,12 @@
+id = "datadog"
+title = "Datadog Logs"
+vendor = "Datadog"
+category = "destination"
+aliases = ["dd"]
+description = "Forward the OCSF event stream to Datadog Log Management."
+
+[[delivery]]
+id = "logs_api"
+title = "Logs API"
+transport = "datadog_logs"
+basic = ["default_api_key", "site"]

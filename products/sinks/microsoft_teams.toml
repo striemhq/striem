@@ -1,0 +1,15 @@
+id = "microsoft_teams"
+title = "Microsoft Teams"
+vendor = "Microsoft"
+category = "notification"
+aliases = ["teams", "chat"]
+description = "Post each alert to a Teams channel."
+
+[[delivery]]
+id = "webhook"
+title = "Workflow webhook"
+transport = "http"
+description = "The URL of a Teams workflow that posts webhook requests to a channel."
+basic = ["uri"]
+preset = { method = "post", "encoding.codec" = "json", "framing.method" = "bytes", "batch.max_events" = 1 }
+vrl = "file:sinks/text_payload.vrl"

@@ -182,7 +182,10 @@ async fn set_storage(
     // saved, and the caller gets a warning.
     let warning = storage.check().await.err().map(|e| e.to_string());
     if let Some(warning) = &warning {
-        log::warn!("storage {} saved, but its check failed: {warning}", storage.typename());
+        log::warn!(
+            "storage {} saved, but its check failed: {warning}",
+            storage.typename()
+        );
     }
 
     state
@@ -221,7 +224,9 @@ mod tests {
     use super::*;
 
     fn storage(kind: &str, config: Value) -> Box<dyn Storage> {
-        (kind.to_string(), "s1".to_string(), config).try_into().unwrap()
+        (kind.to_string(), "s1".to_string(), config)
+            .try_into()
+            .unwrap()
     }
 
     #[test]
@@ -234,7 +239,10 @@ mod tests {
         assert!(ch.implemented());
         assert_eq!(ch.settings()["password"], "p");
 
-        let athena = storage("athena", json!({ "region": "us-east-1", "database": "ocsf" }));
+        let athena = storage(
+            "athena",
+            json!({ "region": "us-east-1", "database": "ocsf" }),
+        );
         assert_eq!(athena.typename(), "athena");
         assert!(!athena.implemented());
 
@@ -255,7 +263,10 @@ mod tests {
         assert_eq!(view["config"]["user"], "u");
 
         let no_password = storage("clickhouse", json!({ "endpoint": "http://ch:8123" }));
-        assert_eq!(describe(no_password.as_ref())["config"]["password_set"], false);
+        assert_eq!(
+            describe(no_password.as_ref())["config"]["password_set"],
+            false
+        );
     }
 
     #[test]

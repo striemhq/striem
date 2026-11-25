@@ -106,7 +106,8 @@ impl JsonFileStore {
                 .with_context(|| format!("store file {} is not valid", path.display()))?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => StoreFile::default(),
             Err(e) => {
-                return Err(e).with_context(|| format!("cannot read store file {}", path.display()));
+                return Err(e)
+                    .with_context(|| format!("cannot read store file {}", path.display()));
             }
         };
         Ok(Self {
@@ -247,11 +248,15 @@ mod tests {
     use serde_json::json;
 
     fn sink(kind: &str, id: &str, config: Value) -> Box<dyn Sink> {
-        (kind.to_string(), id.to_string(), config).try_into().unwrap()
+        (kind.to_string(), id.to_string(), config)
+            .try_into()
+            .unwrap()
     }
 
     fn source(kind: &str, id: &str, config: Value) -> Box<dyn Source> {
-        (kind.to_string(), id.to_string(), config).try_into().unwrap()
+        (kind.to_string(), id.to_string(), config)
+            .try_into()
+            .unwrap()
     }
 
     #[test]
@@ -276,8 +281,12 @@ mod tests {
             let store = JsonFileStore::open(&path).unwrap();
             store
                 .add_source(
-                    source("okta", "s1", json!({ "domain": "acme.okta.com", "token": "t" }))
-                        .as_ref(),
+                    source(
+                        "okta",
+                        "s1",
+                        json!({ "domain": "acme.okta.com", "token": "t" }),
+                    )
+                    .as_ref(),
                 )
                 .unwrap();
             store
@@ -293,8 +302,16 @@ mod tests {
         let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         // An old flat Okta config is saved again in the generic shape, with the
         // Okta template VRL.
-        assert_eq!(saved["sources"][0]["config"]["options"]["domain"], "acme.okta.com");
-        assert!(saved["sources"][0]["config"]["vrl"].as_str().unwrap().contains("class_uid"));
+        assert_eq!(
+            saved["sources"][0]["config"]["options"]["domain"],
+            "acme.okta.com"
+        );
+        assert!(
+            saved["sources"][0]["config"]["vrl"]
+                .as_str()
+                .unwrap()
+                .contains("class_uid")
+        );
         let sinks = store.load_sinks().unwrap();
         assert_eq!(sinks.len(), 1);
         assert_eq!(sinks[0].id(), "d1");
@@ -372,7 +389,13 @@ mod tests {
         assert_eq!(loaded.settings()["password"], "pw");
 
         store.set_storage(None).unwrap();
-        assert!(JsonFileStore::open(&path).unwrap().load_storage().unwrap().is_none());
+        assert!(
+            JsonFileStore::open(&path)
+                .unwrap()
+                .load_storage()
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[cfg(unix)]

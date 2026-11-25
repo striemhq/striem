@@ -1,0 +1,3 @@
+title = string(.finding_info.title) ?? string(.message) ?? "StrIEM alert"
+severity = string(.severity) ?? "Unknown"
+. = { "text": "[" + severity + "] " + title }

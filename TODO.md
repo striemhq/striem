@@ -48,4 +48,12 @@ Decided and ready to start.
 
 - [x] **Product-oriented source picker, basic/advanced mode** (`ui`, `api`) —
   2026-11-25; `docs/plans/source-products-and-basic-mode.md`.
+- [x] **Sinks mirror sources: catalog, products, basic/advanced** (`ui`,
+  `api`) — 2026-11-25; any Vector sink from `sinks/catalog.json`, sink
+  products in `products/sinks/`, old Slack/Email/Webhook/S3 records migrate
+  on load, list/get redact secrets.
+- [x] **Feed the `alerts` input that notifications read** (`api`) —
+  2026-11-25; an `alerts` filter (`class_uid == 2004`) on `final-ocsf`,
+  added when a notification exists. Before, Vector rejected the whole config
+  once any notification was saved.
 - [x] _Example:_ **Title** (`area`) — date finished, link to PR.

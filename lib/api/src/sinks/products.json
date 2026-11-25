@@ -1,0 +1,361 @@
+{
+ "generated_by": "scripts/gen_products.py --kind sinks",
+ "ocsf_vrl": null,
+ "categories": {
+  "destination": "Destination",
+  "notification": "Notification"
+ },
+ "skipped_vrl": {},
+ "products": {
+  "aws_s3": {
+   "title": "AWS S3 archive",
+   "vendor": "Amazon Web Services",
+   "category": "destination",
+   "aliases": [
+    "s3",
+    "archive",
+    "data lake"
+   ],
+   "description": "Keep the OCSF event stream as gzipped JSON lines in an S3 bucket.",
+   "deliveries": [
+    {
+     "id": "s3",
+     "title": "S3 bucket",
+     "transport": "aws_s3",
+     "basic": [
+      "bucket",
+      "region",
+      "key_prefix",
+      "auth"
+     ],
+     "preset": {
+      "encoding.codec": "json",
+      "framing.method": "newline_delimited",
+      "compression": "gzip"
+     },
+     "params": []
+    }
+   ]
+  },
+  "azure_blob": {
+   "title": "Azure Blob Storage archive",
+   "vendor": "Microsoft",
+   "category": "destination",
+   "aliases": [
+    "azure",
+    "archive"
+   ],
+   "description": "Keep the OCSF event stream as gzipped JSON lines in an Azure Blob container.",
+   "deliveries": [
+    {
+     "id": "blob",
+     "title": "Blob container",
+     "transport": "azure_blob",
+     "basic": [
+      "connection_string",
+      "container_name",
+      "blob_prefix"
+     ],
+     "preset": {
+      "encoding.codec": "json",
+      "framing.method": "newline_delimited",
+      "compression": "gzip"
+     },
+     "params": []
+    }
+   ]
+  },
+  "datadog": {
+   "title": "Datadog Logs",
+   "vendor": "Datadog",
+   "category": "destination",
+   "aliases": [
+    "dd"
+   ],
+   "description": "Forward the OCSF event stream to Datadog Log Management.",
+   "deliveries": [
+    {
+     "id": "logs_api",
+     "title": "Logs API",
+     "transport": "datadog_logs",
+     "basic": [
+      "default_api_key",
+      "site"
+     ],
+     "params": []
+    }
+   ]
+  },
+  "discord": {
+   "title": "Discord",
+   "vendor": "Discord",
+   "category": "notification",
+   "aliases": [
+    "chat"
+   ],
+   "description": "Post each alert to a Discord channel.",
+   "deliveries": [
+    {
+     "id": "webhook",
+     "title": "Channel webhook",
+     "transport": "http",
+     "basic": [
+      "uri"
+     ],
+     "preset": {
+      "method": "post",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "vrl": "title = string(.finding_info.title) ?? string(.message) ?? \"StrIEM alert\"\nseverity = string(.severity) ?? \"Unknown\"\n. = { \"content\": \"[\" + severity + \"] \" + title }\n",
+     "params": []
+    }
+   ]
+  },
+  "elasticsearch": {
+   "title": "Elasticsearch / OpenSearch",
+   "vendor": "Elastic",
+   "category": "destination",
+   "aliases": [
+    "elastic",
+    "opensearch",
+    "elk"
+   ],
+   "description": "Index the OCSF event stream in Elasticsearch or OpenSearch.",
+   "deliveries": [
+    {
+     "id": "bulk",
+     "title": "Bulk API",
+     "transport": "elasticsearch",
+     "basic": [
+      "endpoints",
+      "auth",
+      "bulk.index"
+     ],
+     "preset": {
+      "mode": "bulk"
+     },
+     "params": []
+    }
+   ]
+  },
+  "email": {
+   "title": "Email",
+   "vendor": "Generic",
+   "category": "notification",
+   "aliases": [
+    "mail",
+    "smtp",
+    "sendgrid",
+    "mailgun"
+   ],
+   "description": "Send each alert as an email, through an email provider's HTTP API. Vector has no SMTP sink.",
+   "deliveries": [
+    {
+     "id": "http_api",
+     "title": "Provider HTTP API",
+     "transport": "http",
+     "description": "POSTs {to, from, subject, body}. Change the VRL to match your provider's API.",
+     "basic": [
+      "uri",
+      "auth"
+     ],
+     "preset": {
+      "method": "post",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "vrl": "body = string(.finding_info.title) ?? string(.message) ?? \"Alert\"\n. = { \"to\": {{to}}, \"from\": {{from}}, \"subject\": {{subject}}, \"body\": body }\n",
+     "params": [
+      {
+       "name": "to",
+       "title": "To",
+       "required": true
+      },
+      {
+       "name": "from",
+       "title": "From",
+       "required": true
+      },
+      {
+       "name": "subject",
+       "title": "Subject",
+       "default": "StrIEM Alert"
+      }
+     ]
+    }
+   ]
+  },
+  "google_cloud_storage": {
+   "title": "Google Cloud Storage archive",
+   "vendor": "Google",
+   "category": "destination",
+   "aliases": [
+    "gcs",
+    "gcp",
+    "archive"
+   ],
+   "description": "Keep the OCSF event stream as gzipped JSON lines in a GCS bucket.",
+   "deliveries": [
+    {
+     "id": "gcs",
+     "title": "GCS bucket",
+     "transport": "gcp_cloud_storage",
+     "basic": [
+      "bucket",
+      "key_prefix",
+      "credentials_path"
+     ],
+     "preset": {
+      "encoding.codec": "json",
+      "framing.method": "newline_delimited",
+      "compression": "gzip"
+     },
+     "params": []
+    }
+   ]
+  },
+  "microsoft_teams": {
+   "title": "Microsoft Teams",
+   "vendor": "Microsoft",
+   "category": "notification",
+   "aliases": [
+    "teams",
+    "chat"
+   ],
+   "description": "Post each alert to a Teams channel.",
+   "deliveries": [
+    {
+     "id": "webhook",
+     "title": "Workflow webhook",
+     "transport": "http",
+     "description": "The URL of a Teams workflow that posts webhook requests to a channel.",
+     "basic": [
+      "uri"
+     ],
+     "preset": {
+      "method": "post",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "vrl": "title = string(.finding_info.title) ?? string(.message) ?? \"StrIEM alert\"\nseverity = string(.severity) ?? \"Unknown\"\n. = { \"text\": \"[\" + severity + \"] \" + title }\n",
+     "params": []
+    }
+   ]
+  },
+  "slack": {
+   "title": "Slack",
+   "vendor": "Slack",
+   "category": "notification",
+   "aliases": [
+    "chat",
+    "chatops"
+   ],
+   "description": "Post each alert to a Slack channel.",
+   "deliveries": [
+    {
+     "id": "webhook",
+     "title": "Incoming webhook",
+     "transport": "http",
+     "description": "A Slack app's incoming webhook URL. The webhook picks the channel.",
+     "basic": [
+      "uri"
+     ],
+     "preset": {
+      "method": "post",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "vrl": "title = string(.finding_info.title) ?? string(.message) ?? \"StrIEM alert\"\nseverity = string(.severity) ?? \"Unknown\"\n. = { \"text\": \"[\" + severity + \"] \" + title }\n",
+     "params": []
+    },
+    {
+     "id": "bot",
+     "title": "Bot token (chat.postMessage)",
+     "transport": "http",
+     "description": "A bot token with the chat:write scope. It can post to any channel the bot is in.",
+     "basic": [
+      "auth.token"
+     ],
+     "preset": {
+      "uri": "https://slack.com/api/chat.postMessage",
+      "method": "post",
+      "auth.strategy": "bearer",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "vrl": "title = string(.finding_info.title) ?? string(.message) ?? \"StrIEM alert\"\nseverity = string(.severity) ?? \"Unknown\"\n. = { \"channel\": {{channel}}, \"text\": \"[\" + severity + \"] \" + title }\n",
+     "params": [
+      {
+       "name": "channel",
+       "title": "Channel",
+       "description": "The channel name (#alerts) or id.",
+       "required": true
+      }
+     ]
+    }
+   ]
+  },
+  "splunk": {
+   "title": "Splunk",
+   "vendor": "Splunk",
+   "category": "destination",
+   "aliases": [
+    "hec",
+    "siem"
+   ],
+   "description": "Forward the OCSF event stream to Splunk's HTTP Event Collector.",
+   "deliveries": [
+    {
+     "id": "hec",
+     "title": "HTTP Event Collector",
+     "transport": "splunk_hec_logs",
+     "basic": [
+      "endpoint",
+      "default_token",
+      "index",
+      "sourcetype"
+     ],
+     "preset": {
+      "encoding.codec": "json"
+     },
+     "params": []
+    }
+   ]
+  },
+  "webhook": {
+   "title": "Webhook",
+   "vendor": "Generic",
+   "category": "notification",
+   "aliases": [
+    "http",
+    "post",
+    "soar"
+   ],
+   "description": "POST each alert, as OCSF JSON, to any URL.",
+   "deliveries": [
+    {
+     "id": "http",
+     "title": "HTTP POST",
+     "transport": "http",
+     "basic": [
+      "uri",
+      "auth"
+     ],
+     "preset": {
+      "method": "post",
+      "encoding.codec": "json",
+      "framing.method": "bytes",
+      "batch.max_events": 1
+     },
+     "params": []
+    }
+   ]
+  }
+ }
+}

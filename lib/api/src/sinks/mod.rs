@@ -1,38 +1,57 @@
 //! Vector output sinks. There are two types. A **destination** keeps the
-//! `ocsf-*` event stream. A **notification** sends `alerts`. Both types are a
+//! OCSF event stream. A **notification** sends `alerts`. Both types are a
 //! [`Sink`]. The service saves them in the `sinks` table. [`SinkCategory`]
 //! shows the type of each sink.
-#![allow(dead_code)]
+//!
+//! As for sources, a sink is either one of StrIEM's own (the Local Files and
+//! ClickHouse destinations) or a [generic](generic) sink of any Vector sink
+//! type in the [catalog](catalog), optionally for a [product](products)
+//! (Slack, Splunk, an S3 archive, ...).
 
-use std::collections::BTreeMap;
-
-use serde::Serialize;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use crate::ApiState;
-use crate::graph::{Pipeline, RenderCtx, Transform, component};
+use crate::graph::{Pipeline, RenderCtx};
 
+pub(crate) mod catalog;
 pub mod destinations;
+pub(crate) mod generic;
 pub mod notifications;
+pub(crate) mod products;
 
 /// The Vector input that the destination sinks keep: every normalized OCSF
 /// event.
-//pub const OCSF_INPUT: &str = "ocsf-*";
 pub const OCSF_INPUT: &str = "final-ocsf";
 /// The Vector input that the notification sinks send: detection findings
-/// (class 2004).
+/// (class 2004). `vector::add_alerts` makes it, as a filter on [`OCSF_INPUT`].
 pub const ALERTS_INPUT: &str = "alerts";
 
-/// The type of a sink. This sets the UI section and the route namespace.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// The type of a sink. This sets the UI section, the route namespace, and the
+/// stream that the sink reads.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SinkCategory {
-    /// Keeps the OCSF event stream (Local Files, S3, Clickhouse).
+    /// Keeps the OCSF event stream.
+    #[default]
     Destination,
-    /// Sends alerts (Slack, Email, Webhook).
+    /// Sends alerts.
     Notification,
+}
+
+impl SinkCategory {
+    pub fn name(self) -> &'static str {
+        match self {
+            SinkCategory::Destination => "destination",
+            SinkCategory::Notification => "notification",
+        }
+    }
 }
 
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)] // Vector's values.
 pub enum Codec {
     #[default]
     Json,
@@ -47,31 +66,13 @@ pub struct Encoding {
     pub only_fields: Option<Vec<String>>,
 }
 
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "snake_case")]
-pub struct BatchConfig {
-    pub max_events: i32,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "snake_case")]
-pub struct Framing {
-    pub method: String,
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "snake_case")]
-pub struct AuthConfig {
-    pub strategy: String,
-    pub token: String,
-}
-
 /// The way that Vector's parquet encoder processes an event field that is not
 /// in the schema. `auto_infer` makes the schema from the batch, so it does not
-/// need a `schema_file`. This is the correct default for the mixed `ocsf-*`
+/// need a `schema_file`. This is the correct default for the mixed OCSF
 /// stream.
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "snake_case")]
+#[allow(dead_code)] // Vector's values.
 pub enum ParquetSchemaMode {
     Relaxed,
     Strict,
@@ -102,43 +103,17 @@ pub struct FileBatch {
 }
 
 #[derive(Serialize, Clone)]
-pub struct S3Auth {
-    pub access_key_id: String,
-    pub secret_access_key: String,
-}
-
-#[derive(Serialize, Clone)]
 pub struct BasicAuth {
     pub user: String,
     pub password: String,
-    pub strategy: Option<String>
+    pub strategy: Option<String>,
 }
 
-/// A Vector sink body. `tag = "type"` writes the name of the Vector sink type
-/// (`http`, `aws_s3`, `clickhouse`, `file`, and others).
+/// The body of one of StrIEM's own sinks. `tag = "type"` writes the name of the
+/// Vector sink type. Generic sinks build their body from the catalog.
 #[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SinkType {
-    Http {
-        uri: String,
-        encoding: Encoding,
-        inputs: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        auth: Option<AuthConfig>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        batch: Option<BatchConfig>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        framing: Option<Framing>,
-    },
-    Vector {
-        address: String,
-        port: u16,
-        encoding: Encoding,
-        inputs: Vec<String>,
-    },
-    Blackhole {
-        inputs: Vec<String>,
-    },
     /// The local file sink (the Local Files / parquet destination).
     ///
     /// Vector's schema needs the `encoding` field. But Vector ignores it after
@@ -151,17 +126,6 @@ pub enum SinkType {
         batch_encoding: BatchEncoding,
         #[serde(skip_serializing_if = "Option::is_none")]
         batch: Option<FileBatch>,
-    },
-    /// The AWS S3 destination.
-    AwsS3 {
-        bucket: String,
-        region: String,
-        #[serde(skip_serializing_if = "String::is_empty")]
-        key_prefix: String,
-        encoding: Encoding,
-        inputs: Vec<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        auth: Option<S3Auth>,
     },
     /// The Clickhouse destination.
     Clickhouse {
@@ -181,10 +145,25 @@ pub trait Sink: Send + Sync {
     /// Tells if this sink is a destination or a notification.
     fn category(&self) -> SinkCategory;
 
-    fn config(&self) -> SinkType;
-
-    /// The type name. The service uses it to save and rebuild this sink.
+    /// The type name. The service uses it to save and rebuild this sink: a
+    /// built-in type (`file`, `clickhouse`) or a catalog sink type.
     fn typename(&self) -> String;
+
+    /// The name in the component ids (`sink-<name>_<id>`): the product, if the
+    /// sink is for one, else the type name.
+    fn component_type(&self) -> String {
+        self.typename()
+    }
+
+    /// The [product](products) that the sink is for, if any.
+    fn product(&self) -> Option<String> {
+        None
+    }
+
+    /// The product's delivery that the sink uses.
+    fn delivery(&self) -> Option<String> {
+        None
+    }
 
     /// A clear name for the UI list.
     fn name(&self) -> String {
@@ -192,25 +171,19 @@ pub trait Sink: Send + Sync {
     }
 
     /// The settings that the service needs to rebuild this sink from storage.
-    fn settings(&self) -> serde_json::Value;
+    fn settings(&self) -> Value;
 
-    /// The transforms that this sink puts before the sink component. The
-    /// `inputs` of its configuration must point to them.
-    fn transforms(&self) -> BTreeMap<String, Transform> {
-        BTreeMap::new()
+    /// The settings for the API, with each secret replaced by
+    /// [`REDACTED`](crate::catalog::REDACTED).
+    fn public_settings(&self) -> Value {
+        self.settings()
     }
 
     /// The Vector components that this sink adds to the graph.
-    fn pipeline(&self, _ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
-        let mut pipeline = Pipeline::default();
-        let component_id = format!("sink-{}_{}", self.typename(), self.id());
-        pipeline.sinks.insert(component_id, component(self.config())?);
-        pipeline.transforms.extend(self.transforms());
-        Ok(pipeline)
-    }
+    fn pipeline(&self, ctx: &RenderCtx) -> anyhow::Result<Pipeline>;
 }
 
-pub type ExistingSink = (String, String, serde_json::Value);
+pub type ExistingSink = (String, String, Value);
 
 impl TryInto<Box<dyn Sink>> for ExistingSink {
     type Error = anyhow::Error;
@@ -221,52 +194,70 @@ impl TryInto<Box<dyn Sink>> for ExistingSink {
                 id,
                 settings: serde_json::from_value(config)?,
             }),
-            "aws_s3" => Box::new(destinations::aws_s3::AwsS3 {
-                id,
-                settings: serde_json::from_value(config)?,
-            }),
             "clickhouse" => Box::new(destinations::clickhouse::Clickhouse {
                 id,
                 settings: serde_json::from_value(config)?,
             }),
-            "slack" => Box::new(notifications::slack::Slack {
-                id,
-                settings: serde_json::from_value(config)?,
-            }),
-            "email" => Box::new(notifications::email::Email {
-                id,
-                settings: serde_json::from_value(config)?,
-            }),
-            "webhook" => Box::new(notifications::webhook::Webhook {
-                id,
-                settings: serde_json::from_value(config)?,
-            }),
-            _ => return Err(anyhow::anyhow!("Unsupported sink type: {}", sinktype)),
+            _ => {
+                let (kind, config) =
+                    generic::migrate(&sinktype, &config).unwrap_or((sinktype, config));
+                if catalog::spec(&kind).is_none() {
+                    anyhow::bail!("Unsupported sink type: {kind}");
+                }
+                Box::new(generic::GenericSink::new(
+                    kind,
+                    id,
+                    serde_json::from_value(config)?,
+                )?)
+            }
         })
     }
 }
 
-/// The shared list handler. It gives the saved sinks in `category` as
-/// `{ id, sinktype, name, config }`.
+/// What the API gives for a sink.
+fn describe(sink: &dyn Sink) -> Value {
+    json!({
+        "id": sink.id(),
+        "sinktype": sink.typename(),
+        "name": sink.name(),
+        "product": sink.product(),
+        "delivery": sink.delivery(),
+        "config": sink.public_settings(),
+    })
+}
+
+/// The shared list handler: the saved sinks in `category`.
 pub(crate) async fn list_by_category(
     state: &ApiState,
     category: SinkCategory,
-) -> axum::Json<Vec<serde_json::Value>> {
+) -> axum::Json<Vec<Value>> {
     let sinks = state.sinks.read().await;
     axum::Json(
         sinks
             .iter()
             .filter(|s| s.category() == category)
-            .map(|s| {
-                serde_json::json!({
-                    "id": s.id(),
-                    "sinktype": s.typename(),
-                    "name": s.name(),
-                    "config": s.settings(),
-                })
-            })
+            .map(|s| describe(s.as_ref()))
             .collect(),
     )
+}
+
+/// The shared get handler for a sink id in a category.
+pub(crate) async fn get(
+    state: &ApiState,
+    category: SinkCategory,
+    id: &str,
+) -> Result<axum::Json<Value>, (StatusCode, String)> {
+    let sinks = state.sinks.read().await;
+    sinks
+        .iter()
+        .find(|s| s.id() == id && s.category() == category)
+        .map(|s| axum::Json(describe(s.as_ref())))
+        .ok_or_else(|| {
+            (
+                StatusCode::NOT_FOUND,
+                format!("{} with id {id} not found", category.name()),
+            )
+        })
 }
 
 /// The shared delete handler for a sink id in a category.
@@ -274,14 +265,14 @@ pub(crate) async fn delete(
     state: &ApiState,
     category: SinkCategory,
     id: &str,
-) -> Result<axum::Json<()>, (axum::http::StatusCode, String)> {
+) -> Result<axum::Json<()>, (StatusCode, String)> {
     let mut sinks = state.sinks.write().await;
     let index = sinks
         .iter()
         .position(|s| s.id() == id && s.category() == category)
         .ok_or_else(|| {
             (
-                axum::http::StatusCode::NOT_FOUND,
+                StatusCode::NOT_FOUND,
                 format!("Sink with id {} not found", id),
             )
         })?;
@@ -289,9 +280,31 @@ pub(crate) async fn delete(
     state
         .store
         .remove_sink(id)
-        .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     sinks.remove(index);
     Ok(axum::Json(()))
+}
+
+/// Builds a generic sink in `category` from a request for the catalog sink
+/// type `kind`. A request for an old type (`slack`, a flat `aws_s3` body) is
+/// migrated first, so old clients keep working.
+pub(crate) fn build_generic(
+    category: SinkCategory,
+    kind: String,
+    id: String,
+    body: Value,
+) -> Result<Box<dyn Sink>, (StatusCode, String)> {
+    let bad = |e: String| (StatusCode::BAD_REQUEST, e);
+    let (kind, body) = generic::migrate(&kind, &body).unwrap_or((kind, body));
+    if catalog::spec(&kind).is_none() {
+        return Err((StatusCode::NOT_FOUND, format!("unknown sink type '{kind}'")));
+    }
+    let mut config: generic::GenericConfig =
+        serde_json::from_value(body).map_err(|e| bad(e.to_string()))?;
+    config.category = category;
+    generic::apply_product(&kind, &mut config).map_err(|e| bad(e.to_string()))?;
+    let sink = generic::GenericSink::new(kind, id, config).map_err(|e| bad(e.to_string()))?;
+    Ok(Box::new(sink))
 }
 
 /// The shared add handler. It saves the sink, adds it to the live state, and
@@ -299,14 +312,29 @@ pub(crate) async fn delete(
 pub(crate) async fn add(
     state: &ApiState,
     sink: Box<dyn Sink>,
-) -> Result<String, (axum::http::StatusCode, String)> {
+) -> Result<String, (StatusCode, String)> {
     let id = sink.id();
     state
         .store
         .add_sink(sink.as_ref())
-        .map_err(|e| (axum::http::StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
+        .map_err(|e| (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()))?;
     state.sinks.write().await.push(sink);
     Ok(id)
+}
+
+/// The sink catalog for the UI, with the products in `category` and the
+/// built-in types (`builtin`: type name -> title).
+pub(crate) fn catalog_body(category: SinkCategory, builtin: &[(&str, &str)]) -> String {
+    let mut body: Value = serde_json::from_str(catalog::catalog_json()).unwrap_or_default();
+    let products = products::json(category);
+    body["products"] = products["products"].clone();
+    body["categories"] = products["categories"].clone();
+    body["builtin"] = builtin
+        .iter()
+        .map(|(k, t)| (k.to_string(), Value::from(*t)))
+        .collect::<serde_json::Map<_, _>>()
+        .into();
+    body.to_string()
 }
 
 #[cfg(test)]
@@ -316,14 +344,20 @@ mod tests {
     use serde_json::json;
 
     fn sink(kind: &str, id: &str, config: serde_json::Value) -> Box<dyn Sink> {
-        (kind.to_string(), id.to_string(), config).try_into().unwrap()
+        (kind.to_string(), id.to_string(), config)
+            .try_into()
+            .unwrap()
     }
 
     #[test]
     fn destinations_archive_the_ocsf_stream_and_round_trip() {
         let cases = [
             sink("file", "d1", json!({ "path": "/data/storage" })),
-            sink("aws_s3", "d2", json!({ "bucket": "b", "region": "us-east-1" })),
+            sink(
+                "aws_s3",
+                "d2",
+                json!({ "bucket": "b", "region": "us-east-1" }),
+            ),
             sink("clickhouse", "d3", json!({ "endpoint": "http://ch:8123" })),
         ];
 
@@ -378,7 +412,10 @@ mod tests {
         let inputs = ch.get("inputs").unwrap().as_array().unwrap();
         assert_eq!(inputs[0].as_str(), Some("sink-clickhouse_d3-remap"));
         assert_eq!(ch.get("database").and_then(|v| v.as_str()), Some("default"));
-        assert_eq!(ch.get("table").and_then(|v| v.as_str()), Some("striem_ocsf"));
+        assert_eq!(
+            ch.get("table").and_then(|v| v.as_str()),
+            Some("striem_ocsf")
+        );
     }
 
     #[test]
@@ -407,10 +444,7 @@ mod tests {
             .get("sink-file_d1-api_activity")
             .expect("api_activity sink");
         let inputs = api.get("inputs").unwrap().as_array().unwrap();
-        assert_eq!(
-            inputs[0].as_str(),
-            Some("sink-file_d1-route.api_activity")
-        );
+        assert_eq!(inputs[0].as_str(), Some("sink-file_d1-route.api_activity"));
         let schema_file = api
             .get("batch_encoding")
             .and_then(|b| b.get("schema_file"))
@@ -456,7 +490,72 @@ mod tests {
                         .map(|a| a.iter().any(|i| i.as_str() == Some(ALERTS_INPUT)))
                         .unwrap_or(false)
                 });
-            assert!(reads_alerts, "{} should read the alerts stream", s.typename());
+            assert!(
+                reads_alerts,
+                "{} should read the alerts stream",
+                s.typename()
+            );
         }
+    }
+
+    #[test]
+    fn the_api_never_gives_back_a_secret() {
+        let ch = sink(
+            "clickhouse",
+            "d3",
+            json!({ "endpoint": "http://ch:8123", "user": "u", "password": "p" }),
+        );
+        assert_eq!(ch.settings()["password"], "p");
+        assert_eq!(
+            describe(ch.as_ref())["config"]["password"],
+            crate::catalog::REDACTED
+        );
+
+        let slack = sink("slack", "n1", json!({ "token": "xoxb", "channel": "#c" }));
+        let described = describe(slack.as_ref());
+        assert_eq!(described["product"], "slack");
+        assert_eq!(described["delivery"], "bot");
+        assert_eq!(
+            described["config"]["options"]["auth"]["token"],
+            crate::catalog::REDACTED
+        );
+    }
+
+    #[test]
+    fn a_request_is_built_as_a_generic_sink() {
+        let built = |category, kind: &str, body| {
+            build_generic(category, kind.to_string(), "x".into(), body)
+        };
+        let s = built(
+            SinkCategory::Destination,
+            "splunk_hec_logs",
+            json!({ "product": "splunk",
+                    "options": { "endpoint": "https://splunk:8088", "default_token": "t" } }),
+        )
+        .unwrap();
+        assert_eq!(s.component_type(), "splunk");
+        assert_eq!(s.typename(), "splunk_hec_logs");
+
+        // An old client's request.
+        let s = built(
+            SinkCategory::Notification,
+            "webhook",
+            json!({ "url": "https://hook.example/x" }),
+        )
+        .unwrap();
+        assert_eq!(s.typename(), "http");
+
+        let (status, _) = built(SinkCategory::Destination, "nope", json!({}))
+            .err()
+            .unwrap();
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        let (status, err) = built(
+            SinkCategory::Destination,
+            "webhook",
+            json!({ "url": "https://x" }),
+        )
+        .err()
+        .unwrap();
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{err}");
     }
 }
