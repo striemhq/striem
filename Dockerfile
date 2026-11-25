@@ -22,6 +22,8 @@ COPY lib/api/Cargo.toml lib/api/Cargo.toml
 COPY lib/common/Cargo.toml lib/common/Cargo.toml
 COPY lib/config/Cargo.toml lib/config/Cargo.toml
 COPY lib/detection/Cargo.toml lib/detection/Cargo.toml
+COPY lib/ducklake/Cargo.toml lib/ducklake/Cargo.toml
+COPY lib/duckvector/Cargo.toml lib/duckvector/Cargo.toml
 COPY lib/telemetry/Cargo.toml lib/telemetry/Cargo.toml
 COPY lib/vector/Cargo.toml lib/vector/Cargo.toml
 
@@ -37,6 +39,12 @@ RUN mkdir -p lib/vector/src && touch lib/vector/src/lib.rs
 # The detection service is a lib + a bin; stub both so the workspace resolves.
 RUN mkdir -p lib/detection/src/bin && touch lib/detection/src/lib.rs \
     && printf 'fn main(){}\n' > lib/detection/src/bin/detection.rs
+
+# duckvector (lib + bin) and ducklake (bin) have their own images
+# (extra/Dockerfile.duckvector, extra/Dockerfile.ducklake); stub them here.
+RUN mkdir -p lib/ducklake/src && printf 'fn main(){}\n' > lib/ducklake/src/main.rs
+RUN mkdir -p lib/duckvector/src/bin && touch lib/duckvector/src/lib.rs \
+    && printf 'fn main(){}\n' > lib/duckvector/src/bin/duckvector.rs
 
 RUN cargo +nightly chef prepare --recipe-path recipe.json
 

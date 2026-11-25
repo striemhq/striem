@@ -1,0 +1,14 @@
+id = "ducklake"
+title = "DuckLake"
+vendor = "DuckDB"
+category = "destination"
+aliases = ["duckdb", "duckvector", "lakehouse", "parquet", "quack"]
+description = "Upsert the OCSF event stream into a DuckLake, one table per OCSF class, through StrIEM's duckvector service."
+
+[[delivery]]
+id = "duckvector"
+title = "duckvector"
+description = "Send the OCSF event stream to duckvector, which upserts each event into its class's DuckLake table (keyed on metadata.uid) over the Quack protocol. Events that do not fit go to the unknown table. With docker compose (the ducklake profile), the address is duckvector:9200."
+transport = "vector"
+basic = ["address"]
+preset = { compression = true }

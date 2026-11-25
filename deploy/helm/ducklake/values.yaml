@@ -1,0 +1,90 @@
+# Default values for the ducklake chart: a DuckLake server (Quack protocol) and
+# duckvector, the StrIEM sink that writes OCSF events into it.
+
+nameOverride: ""
+fullnameOverride: ""
+
+imagePullSecrets: []
+
+# The Quack token. duckvector presents it and the server checks it.
+auth:
+  # At least 4 characters. If empty (and no existingSecret), the chart
+  # generates one and keeps it across upgrades.
+  token: ""
+  # An existing Secret that holds the token instead.
+  existingSecret: ""
+  existingSecretKey: token
+
+# Quack's TLS. duckvector pins the server's certificate, so it may be
+# self-signed.
+tls:
+  enabled: true
+  # A kubernetes.io/tls Secret (tls.crt, tls.key) to use. If empty, the chart
+  # makes a self-signed certificate for the server's Service names and keeps
+  # it across upgrades.
+  existingSecret: ""
+  # Validity of the generated certificate.
+  days: 3650
+
+# ---------------------------------------------------------------------------
+# DuckLake server (extra/Dockerfile.ducklake)
+# ---------------------------------------------------------------------------
+ducklake:
+  image:
+    repository: striem-ducklake
+    tag: latest
+    pullPolicy: IfNotPresent
+  logLevel: info
+  port: 9494
+  # The catalog's name, as clients see it (`lake.main.<table>`).
+  name: lake
+  # The metadata database and the Parquet directory, both under the data
+  # directory (/data in the container).
+  catalogDb: catalog.duckdb
+  dataPath: parquet
+  service:
+    type: ClusterIP
+  # Where /data comes from. By default a directory on the node (hostPath):
+  # the metadata database and the Parquet files are then plain files on that
+  # host. The lake is only on that one node, so pin the pod with `node` on a
+  # multi-node cluster; many pod security policies block hostPath.
+  hostPath:
+    path: /var/lib/striem/ducklake
+    # DirectoryOrCreate makes the directory if it does not exist.
+    type: DirectoryOrCreate
+    # The node (its kubernetes.io/hostname label) that has the directory.
+    node: ""
+  # Used when hostPath.path is empty: a PersistentVolumeClaim.
+  persistence:
+    size: 50Gi
+    storageClass: ""
+    accessMode: ReadWriteOnce
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}
+
+# ---------------------------------------------------------------------------
+# duckvector (extra/Dockerfile.duckvector)
+# ---------------------------------------------------------------------------
+duckvector:
+  image:
+    repository: striem-duckvector
+    tag: latest
+    pullPolicy: IfNotPresent
+  # Writers to one table can conflict; more replicas mean more retries.
+  replicas: 1
+  logLevel: info
+  # The schema in the catalog that holds the tables.
+  schema: main
+  ports:
+    ingest: 9200 # Vector protocol (gRPC); point a Vector `vector` sink here
+    metrics: 9102 # Prometheus
+  service:
+    type: ClusterIP
+  resources: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  podAnnotations: {}

@@ -309,6 +309,31 @@ mod tests {
     }
 
     #[test]
+    fn a_ducklake_destination_sends_the_ocsf_stream_to_duckvector() {
+        let sink = build(
+            "vector",
+            SinkCategory::Destination,
+            json!({
+                "product": "ducklake",
+                "delivery": "duckvector",
+                "options": { "address": "duckvector:9200" }
+            }),
+        )
+        .unwrap();
+        let p = sink.pipeline(&RenderCtx::default()).unwrap();
+        // No format step: duckvector takes the OCSF events as they are.
+        assert!(p.transforms.is_empty());
+        let rendered = toml::to_string(&p.sinks["sink-ducklake_s1"]).unwrap();
+        assert!(rendered.contains("type = \"vector\""), "{rendered}");
+        assert!(rendered.contains("address = \"duckvector:9200\""), "{rendered}");
+        assert!(rendered.contains("compression = true"), "{rendered}");
+        assert!(
+            rendered.contains(&format!("inputs = [\"{OCSF_INPUT}\"]")),
+            "{rendered}"
+        );
+    }
+
+    #[test]
     fn a_product_sink_gets_its_preset_vrl_and_params() {
         let sink = build(
             "http",

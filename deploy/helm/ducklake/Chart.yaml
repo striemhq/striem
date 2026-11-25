@@ -1,0 +1,19 @@
+apiVersion: v2
+name: ducklake
+description: >-
+  DuckLake storage for StrIEM: a DuckLake served over DuckDB's Quack protocol,
+  and duckvector, the sink that upserts OCSF events from Vector into it.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/striemhq/striem
+sources:
+  - https://github.com/striemhq/striem
+keywords:
+  - siem
+  - ducklake
+  - duckdb
+  - ocsf
+  - vector
+maintainers:
+  - name: StrIEM

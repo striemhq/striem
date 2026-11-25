@@ -1,0 +1,65 @@
+# duckvector: the StrIEM sink that takes OCSF events over the Vector protocol
+# and upserts them into a DuckLake over DuckDB's Quack protocol
+# (lib/duckvector). Pairs with extra/Dockerfile.ducklake.
+#
+# Build from the repository root:
+#   docker build -f extra/Dockerfile.duckvector -t striem-duckvector .
+# Run:
+#   docker run -e DUCKVECTOR_SERVER=quack:ducklake:9494 -e DUCKVECTOR_TOKEN=... \
+#     -e DUCKVECTOR_TLS_CERT=/tls/server.pem -v <ducklake data>/tls:/tls:ro \
+#     -p 9200:9200 striem-duckvector
+
+FROM rust:slim AS build
+
+# protoc and libssl-dev: lib/vector's build script fetches Vector's protos
+# (with reqwest, over TLS) and compiles them. Neither is needed at runtime.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      build-essential pkg-config ca-certificates protobuf-compiler libprotobuf-dev \
+      libssl-dev \
+    && rm -rf /var/lib/apt/lists/*
+# The workspace manifest uses a nightly cargo feature (codegen-backend).
+RUN rustup toolchain install nightly --profile minimal
+
+WORKDIR /app
+COPY Cargo.toml Cargo.lock ./
+COPY lib lib
+
+# DuckDB is compiled from source (the duckdb crate's `bundled`), which takes a
+# while; the cache mounts keep it between builds. A release build: a debug
+# DuckDB is slow and aborts on its internal assertions.
+# Each parallel job compiles part of DuckDB at a few GB of memory; raise
+# BUILD_JOBS (docker build --build-arg BUILD_JOBS=8) if Docker has the memory.
+ARG BUILD_JOBS=4
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    cargo +nightly build --release --locked -j "$BUILD_JOBS" -p striem_duckvector \
+    && cp target/release/duckvector /usr/local/bin/duckvector
+
+
+FROM debian:trixie-slim
+
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /usr/local/bin/duckvector /usr/local/bin/duckvector
+# The OCSF schemas define each class's table.
+COPY schemas/parquet/ocsf/v1.8.0 /usr/share/striem/schemas/parquet/ocsf/v1.8.0
+
+# Bake the quack extension into the image, so the service starts without
+# reaching extensions.duckdb.org.
+RUN duckvector --install-extensions
+
+ENV RUST_LOG=info
+ENV DUCKVECTOR_SCHEMAS=/usr/share/striem/schemas/parquet/ocsf/v1.8.0
+ENV DUCKVECTOR_INPUT=0.0.0.0:9200
+ENV DUCKVECTOR_METRICS=0.0.0.0:9102
+ENV DUCKVECTOR_CATALOG=lake
+ENV DUCKVECTOR_SCHEMA=main
+
+# 9200: Vector protocol ingest (gRPC). 9102: Prometheus metrics.
+EXPOSE 9200 9102
+
+# DUCKVECTOR_SERVER (quack:HOST:PORT) and DUCKVECTOR_TOKEN are required. Quack
+# uses TLS beyond localhost: pin the server's certificate with
+# DUCKVECTOR_TLS_CERT (a PEM file) or DUCKVECTOR_TLS_FINGERPRINT.
+CMD ["duckvector"]

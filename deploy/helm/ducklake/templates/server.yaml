@@ -1,0 +1,157 @@
+{{- $v := .Values.ducklake }}
+{{- $hostPath := $v.hostPath | default dict }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ducklake.server.fullname" . }}
+  labels:
+    {{- include "ducklake.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  # One server: the metadata database is a DuckDB file, which one process
+  # opens at a time. Recreate stops the old pod before the new one opens it.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "server") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "server") | nindent 8 }}
+      {{- with $v.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: ducklake
+          image: {{ include "ducklake.image" (dict "root" . "image" $v.image) | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          ports:
+            - name: quack
+              containerPort: {{ $v.port }}
+          env:
+            - name: RUST_LOG
+              value: {{ $v.logLevel | quote }}
+            - name: DUCKLAKE_LISTEN
+              value: "quack:0.0.0.0:{{ $v.port }}"
+            - name: DUCKLAKE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ducklake.tokenSecret" . }}
+                  key: {{ include "ducklake.tokenKey" . }}
+            - name: DUCKLAKE_DATA
+              value: /data
+            - name: DUCKLAKE_CATALOG_DB
+              value: {{ $v.catalogDb | quote }}
+            - name: DUCKLAKE_DATA_PATH
+              value: {{ $v.dataPath | quote }}
+            - name: DUCKLAKE_NAME
+              value: {{ $v.name | quote }}
+            {{- if .Values.tls.enabled }}
+            - name: DUCKLAKE_TLS_CERT
+              value: /tls/tls.crt
+            - name: DUCKLAKE_TLS_KEY
+              value: /tls/tls.key
+            {{- else }}
+            - name: DUCKLAKE_DISABLE_TLS
+              value: "true"
+            {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            {{- if .Values.tls.enabled }}
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+            {{- end }}
+          livenessProbe:
+            tcpSocket:
+              port: quack
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            tcpSocket:
+              port: quack
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      volumes:
+        - name: data
+          {{- if $hostPath.path }}
+          hostPath:
+            path: {{ $hostPath.path | quote }}
+            type: {{ $hostPath.type | default "DirectoryOrCreate" }}
+          {{- else }}
+          persistentVolumeClaim:
+            claimName: {{ include "ducklake.server.fullname" . }}-data
+          {{- end }}
+        {{- if .Values.tls.enabled }}
+        - name: tls
+          secret:
+            secretName: {{ include "ducklake.tlsSecret" . }}
+            defaultMode: 0400
+        {{- end }}
+      {{- if or $v.nodeSelector $hostPath.node }}
+      nodeSelector:
+        {{- with $v.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if and $hostPath.path $hostPath.node }}
+        # The lake's directory is on this node.
+        kubernetes.io/hostname: {{ $hostPath.node | quote }}
+        {{- end }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ducklake.server.fullname" . }}
+  labels:
+    {{- include "ducklake.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+spec:
+  type: {{ $v.service.type }}
+  selector:
+    {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "server") | nindent 4 }}
+  ports:
+    - name: quack
+      port: {{ $v.port }}
+      targetPort: quack
+{{- if not $hostPath.path }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "ducklake.server.fullname" . }}-data
+  labels:
+    {{- include "ducklake.componentLabels" (dict "root" . "component" "server") | nindent 4 }}
+  annotations:
+    # Keep the lake on `helm uninstall`.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes:
+    - {{ $v.persistence.accessMode }}
+  resources:
+    requests:
+      storage: {{ $v.persistence.size }}
+  {{- with $v.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+{{- end }}

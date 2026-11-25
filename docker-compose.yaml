@@ -15,6 +15,19 @@
 #
 # `api` and `detection` share one image (built once); build it with
 #   docker compose build
+#
+# Optional DuckLake storage (the `ducklake` profile):
+#
+#   ducklake    serves a DuckLake over DuckDB's Quack protocol; its metadata
+#               (catalog.duckdb) and Parquet data are in ./data/ducklake
+#   duckvector  takes OCSF events over the Vector protocol (:9200) and upserts
+#               them into the DuckLake
+#
+#   docker compose --profile ducklake up
+#
+# Both use DUCKLAKE_TOKEN (default `striem-dev-token`); set your own outside
+# local development. Quack runs over TLS: ducklake makes a self-signed
+# certificate in ./data/ducklake/tls on first start, and duckvector pins it.
 services:
   setup:
     build:
@@ -105,3 +118,50 @@ services:
     volumes:
       - ./data/clickhouse.xml:/etc/clickhouse-server/config.d/clickhouse.xml
 
+  ducklake:
+    image: striem-ducklake:latest
+    build:
+      context: .
+      dockerfile: extra/Dockerfile.ducklake
+    profiles: ["ducklake"]
+    ports:
+      - "9494:9494"  # Quack
+    environment:
+      - RUST_LOG=info
+      - DUCKLAKE_LISTEN=quack:0.0.0.0:9494
+      - DUCKLAKE_TOKEN=${DUCKLAKE_TOKEN:-striem-dev-token}
+      - DUCKLAKE_DATA=/data
+      - DUCKLAKE_CATALOG_DB=catalog.duckdb
+      - DUCKLAKE_DATA_PATH=parquet
+      - DUCKLAKE_NAME=lake
+    volumes:
+      # catalog.duckdb, parquet/, and tls/ (the generated certificate).
+      - ./data/ducklake:/data
+    restart: unless-stopped
+
+  duckvector:
+    image: striem-duckvector:latest
+    build:
+      context: .
+      dockerfile: extra/Dockerfile.duckvector
+    profiles: ["ducklake"]
+    depends_on:
+      ducklake:
+        condition: service_started
+    ports:
+      - "9200:9200"  # Vector protocol ingest
+      - "9102:9102"  # Prometheus metrics
+    environment:
+      - RUST_LOG=info
+      - DUCKVECTOR_SERVER=quack:ducklake:9494
+      - DUCKVECTOR_TOKEN=${DUCKLAKE_TOKEN:-striem-dev-token}
+      - DUCKVECTOR_CATALOG=lake
+      - DUCKVECTOR_SCHEMA=main
+      - DUCKVECTOR_INPUT=0.0.0.0:9200
+      - DUCKVECTOR_METRICS=0.0.0.0:9102
+      # Pin the certificate ducklake generated. It is read on each connection
+      # attempt, so duckvector waits for ducklake's first start to make it.
+      - DUCKVECTOR_TLS_CERT=/tls/server.pem
+    volumes:
+      - ./data/ducklake/tls:/tls:ro
+    restart: unless-stopped

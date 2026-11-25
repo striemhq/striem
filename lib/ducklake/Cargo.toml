@@ -1,0 +1,19 @@
+[package]
+name = "striem_ducklake"
+version = "0.1.0"
+edition = "2024"
+license = "MPLv2"
+description = "A DuckLake served over DuckDB's Quack protocol, for duckvector to write to"
+
+[[bin]]
+name = "ducklake"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+log.workspace = true
+tokio.workspace = true
+
+# The same DuckDB 2.0.x as duckvector, so the two speak the same Quack.
+duckdb = { version = "1.20001", features = ["bundled"] }

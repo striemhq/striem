@@ -1,0 +1,31 @@
+DuckLake storage for StrIEM is installed.
+
+  DuckLake (Quack):  quack:{{ include "ducklake.server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ducklake.port }}
+                     catalog "{{ .Values.ducklake.name }}"
+{{- if .Values.ducklake.hostPath.path }}
+                     data on the node at {{ .Values.ducklake.hostPath.path }} ({{ .Values.ducklake.catalogDb }}, {{ .Values.ducklake.dataPath }}/)
+{{- else }}
+                     data on the claim {{ include "ducklake.server.fullname" . }}-data (kept on uninstall)
+{{- end }}
+  duckvector ingest: {{ include "ducklake.duckvector.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.duckvector.ports.ingest }}
+
+Send OCSF events to duckvector with a Vector `vector` sink:
+
+  sinks:
+    ducklake:
+      type: vector
+      inputs: [<your OCSF transform>]
+      address: {{ include "ducklake.duckvector.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.duckvector.ports.ingest }}
+
+{{- if .Values.tls.enabled }}
+Quack runs over TLS with the certificate in the Secret {{ include "ducklake.tlsSecret" . }};
+duckvector pins it. Its fingerprint, for other Quack clients (ssl_fingerprint):
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "ducklake.tlsSecret" . }} -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -fingerprint -sha256
+{{- else }}
+TLS is off (tls.enabled=false): the token and data cross the network in the clear.
+{{- end }}
+
+The Quack token is in the Secret {{ include "ducklake.tokenSecret" . }} (key {{ include "ducklake.tokenKey" . }}):
+
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "ducklake.tokenSecret" . }} -o jsonpath='{.data.{{ include "ducklake.tokenKey" . }}}' | base64 -d

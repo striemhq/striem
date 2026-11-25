@@ -26,7 +26,6 @@ Not yet decided. Anything goes here.
   keys, so stray env vars cannot break startup.
 - [ ] **`ocsf-dummy` seed source** (`vector`) — give `final-ocsf`'s `ocsf-*`
   input a producer when no output is configured.
-- [ ] **Vector -> ducklake** (`vector`) — route events from Vector to DuckLake
 
 ## Next up
 
@@ -56,4 +55,8 @@ Decided and ready to start.
   2026-11-25; an `alerts` filter (`class_uid == 2004`) on `final-ocsf`,
   added when a notification exists. Before, Vector rejected the whole config
   once any notification was saved.
+- [x] **Vector -> DuckLake** (`vector`, `api`, `ui`) — 2026-11-25: the
+  duckvector sink (`lib/duckvector`) and Quack server (`lib/ducklake`), their
+  Dockerfiles, the compose `ducklake` profile, the `deploy/helm/ducklake`
+  chart, and a DuckLake destination product.
 - [x] _Example:_ **Title** (`area`) — date finished, link to PR.

@@ -1,0 +1,123 @@
+{{- $v := .Values.duckvector }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "ducklake.duckvector.fullname" . }}
+  labels:
+    {{- include "ducklake.componentLabels" (dict "root" . "component" "duckvector") | nindent 4 }}
+spec:
+  replicas: {{ $v.replicas }}
+  selector:
+    matchLabels:
+      {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "duckvector") | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "duckvector") | nindent 8 }}
+      {{- with $v.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      enableServiceLinks: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: duckvector
+          image: {{ include "ducklake.image" (dict "root" . "image" $v.image) | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          ports:
+            - name: ingest
+              containerPort: {{ $v.ports.ingest }}
+            - name: metrics
+              containerPort: {{ $v.ports.metrics }}
+          env:
+            - name: RUST_LOG
+              value: {{ $v.logLevel | quote }}
+            - name: DUCKVECTOR_SERVER
+              value: "quack:{{ include "ducklake.server.fullname" . }}:{{ .Values.ducklake.port }}"
+            - name: DUCKVECTOR_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "ducklake.tokenSecret" . }}
+                  key: {{ include "ducklake.tokenKey" . }}
+            - name: DUCKVECTOR_CATALOG
+              value: {{ .Values.ducklake.name | quote }}
+            - name: DUCKVECTOR_SCHEMA
+              value: {{ $v.schema | quote }}
+            - name: DUCKVECTOR_INPUT
+              value: "0.0.0.0:{{ $v.ports.ingest }}"
+            - name: DUCKVECTOR_METRICS
+              value: "0.0.0.0:{{ $v.ports.metrics }}"
+            {{- if .Values.tls.enabled }}
+            # Pin the server's certificate (it may be self-signed).
+            - name: DUCKVECTOR_TLS_CERT
+              value: /tls/tls.crt
+            {{- else }}
+            - name: DUCKVECTOR_DISABLE_TLS
+              value: "true"
+            {{- end }}
+          {{- if .Values.tls.enabled }}
+          volumeMounts:
+            - name: tls
+              mountPath: /tls
+              readOnly: true
+          {{- end }}
+          # duckvector listens only once it reaches the server, so the ingest
+          # port is also its readiness.
+          readinessProbe:
+            tcpSocket:
+              port: ingest
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- if .Values.tls.enabled }}
+      volumes:
+        # Only the certificate: duckvector pins it, and has no use for the key.
+        - name: tls
+          secret:
+            secretName: {{ include "ducklake.tlsSecret" . }}
+            items:
+              - key: tls.crt
+                path: tls.crt
+      {{- end }}
+      {{- with $v.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ducklake.duckvector.fullname" . }}
+  labels:
+    {{- include "ducklake.componentLabels" (dict "root" . "component" "duckvector") | nindent 4 }}
+spec:
+  type: {{ $v.service.type }}
+  selector:
+    {{- include "ducklake.componentSelectorLabels" (dict "root" . "component" "duckvector") | nindent 4 }}
+  ports:
+    - name: ingest
+      port: {{ $v.ports.ingest }}
+      targetPort: ingest
+    - name: metrics
+      port: {{ $v.ports.metrics }}
+      targetPort: metrics
