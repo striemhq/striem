@@ -95,16 +95,14 @@ vector:
     repository: vector
     tag: distroless-libc
     pullPolicy: IfNotPresent
-  # An init container clones the OCSF parquet schemas and the OCSF remap VRL into
-  # the vector pod. Only vector reads these files; the api emits their paths.
+  # An init container clones the OCSF parquet schemas into the vector pod. Only
+  # vector reads these files; the api emits their path. The OCSF mappings are
+  # inline in the generated config.
   setup:
     image: alpine/git:latest
     schemaRepo: https://github.com/crowdalert/ocsf-parquet.git
-    remapRepo: https://github.com/crowdalert/ocsf-vrl.git
   # STRIEM_SCHEMA_DIR: the versioned schema root inside the cloned schema repo.
   schemaDir: /schemas/parquet/ocsf/v1.8.0
-  # STRIEM_REMAPS: the remap root. The api emits <remaps>/<type>/remap.vrl paths.
-  remapsDir: /remaps
   ports:
     findings: 6000 # gRPC: detection findings in (source-striem)
     httpIngest: 9900 # HTTP log ingest

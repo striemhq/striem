@@ -32,10 +32,20 @@ Not yet decided. Anything goes here.
 
 Decided and ready to start.
 
+- [ ] **Commit the ocsf-vrl mapping fixes** (`vector`) — the working tree of
+  `../ocsf-vrl` has them (`compact!(.)`, GitHub's `type_name`); StrIEM's
+  `products.json` was generated from it (`015d209-dirty`).
+- [ ] **Align product logsources with SigmaHQ** (`detection`) — Okta is
+  `vendor: okta, product: audit`; SigmaHQ uses `product: okta, service: okta`.
+  - Notes: changes the tags of existing Okta sources; open question 5 in
+    `docs/plans/source-products-and-basic-mode.md`.
+
 ## In progress
 
 - [ ] _Example:_ **Title** (`area`) — who is on it, link to branch or PR.
 
 ## Done
 
+- [x] **Product-oriented source picker, basic/advanced mode** (`ui`, `api`) —
+  2026-11-25; `docs/plans/source-products-and-basic-mode.md`.
 - [x] _Example:_ **Title** (`area`) — date finished, link to PR.

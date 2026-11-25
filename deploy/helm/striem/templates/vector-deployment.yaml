@@ -29,8 +29,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       initContainers:
-        # Populate the OCSF parquet schemas and the OCSF remap VRL. Only Vector
-        # reads these files; the api emits their paths as env placeholders.
+        # Populate the OCSF parquet schemas. Only Vector reads these files; the
+        # api emits their path as an env placeholder. (The OCSF mappings are
+        # inline in the generated config, so no remap files are needed.)
         - name: setup
           image: {{ .Values.vector.setup.image | quote }}
           command: ["sh", "-c"]
@@ -38,12 +39,9 @@ spec:
             - |
               set -e
               git clone --depth 1 {{ .Values.vector.setup.schemaRepo | quote }} /schemas
-              git clone --depth 1 {{ .Values.vector.setup.remapRepo | quote }} /remaps
           volumeMounts:
             - name: schemas
               mountPath: /schemas
-            - name: remaps
-              mountPath: /remaps
       containers:
         - name: vector
           image: "{{ .Values.vector.image.repository }}:{{ .Values.vector.image.tag }}"
@@ -63,8 +61,6 @@ spec:
           env:
             - name: STRIEM_SCHEMA_DIR
               value: {{ .Values.vector.schemaDir | quote }}
-            - name: STRIEM_REMAPS
-              value: {{ .Values.vector.remapsDir | quote }}
             - name: VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION
               value: "true"
           volumeMounts:
@@ -77,9 +73,6 @@ spec:
               readOnly: true
             - name: schemas
               mountPath: /schemas
-              readOnly: true
-            - name: remaps
-              mountPath: /remaps
               readOnly: true
             - name: storage
               mountPath: {{ .Values.storage.mountPath }}
@@ -102,8 +95,6 @@ spec:
           configMap:
             name: {{ include "striem.vector.fullname" . }}
         - name: schemas
-          emptyDir: {}
-        - name: remaps
           emptyDir: {}
         - name: storage
           {{- if .Values.storage.persistence.enabled }}

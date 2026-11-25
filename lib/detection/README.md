@@ -3,7 +3,7 @@
 A variant of StrIEM's `detection` service. The [rsigma](https://github.com/timescale/rsigma)
 engine drives it. It is a replacement for StrIEM's built-in detection service.
 It uses StrIEM's Vector input and output and its event model with no change. But
-it replaces the `sigmars` engine with rsigma-runtime. Thus it takes rsigma's
+it replaces the `sigmars` engine with rsigma's (`rsigma-eval`). Thus it takes rsigma's
 conflict-based `logsource_compatible` pruning path. It does not take the strict
 logsource subset filter.
 
@@ -22,8 +22,8 @@ logsource subset filter.
 | Vector gRPC input and output | `striem_vector` (`Server`, `Client`) — **reused as-is** |
 | In-process event model (`Event`, `SysMessage`) | `striem_common` — **reused as-is** |
 | OCSF Detection Finding output (class_uid 2004) | this crate (`ocsf.rs`) — the same shape as StrIEM's `rule_to_ocsf` |
-| Detection engine | `rsigma-runtime` `RuntimeEngine` / `LogProcessor` — **replaces `sigmars`** |
-| Rule selection | rsigma `LogSourceExtractor` and conflict pruning — **replaces the subset filter** |
+| Detection engine | `rsigma-eval` `Engine` / `CorrelationEngine`, in a `RuntimeEngine` modeled on rsigma-runtime's (`engine.rs`) — **replaces `sigmars`** |
+| Rule selection | rsigma `ExtractLogSource` (StrIEM's `VectorLogSourceExtractor`) and conflict pruning — **replaces the subset filter** |
 
 ## The pruning path — how it is not the same as StrIEM's detection service
 
@@ -31,13 +31,15 @@ StrIEM's `detection` service selects rules with a logsource **subset** filter. A
 rule runs only if its logsource is a subset of the event's logsource. Thus an
 event that is *less* specific than a rule **excludes** that rule.
 
-This service installs a `LogSourceExtractor` on the engine in place of the subset
-filter. This selects rsigma's **conflict-based** evaluation:
+This service installs a `VectorLogSourceExtractor` (an implementation of
+rsigma's `ExtractLogSource` trait) on the engine in place of the subset filter. This selects rsigma's **conflict-based** evaluation:
 
 - The engine skips a rule **only** when a logsource dimension of the rule
   *conflicts* with the event's extracted logsource (for example, rule
   `product: linux` against event `product: windows`).
-- A rule with no conflict still runs. A rule with no logsource also runs.
+- A rule with no conflict still runs. (rsigma-parser requires every rule to
+  set at least one of `category`, `product`, or `service`; a rule without a
+  logsource is a parse error and is not loaded.)
 - An event with **no** logsource evaluates against all the rules (fail-open).
 
 This means "do not run rules that contradict the event." It is not a whitelist.
@@ -115,16 +117,12 @@ address = "0.0.0.0:6001"
 
 `detection` is a member of the StrIEM Cargo workspace. It path-depends on
 StrIEM's `lib/common` and `lib/vector`. It depends on the rsigma engine crates
-(`rsigma-parser`, `rsigma-eval`, `rsigma-runtime`) as **git dependencies** pinned
-to a tag. Thus the Docker image builds on its own.
+(`rsigma-parser`, `rsigma-eval`) from crates.io (0.28). Thus the Docker image
+builds on its own.
 
-For local development against a live `../rsigma` checkout, the workspace-root
-`.cargo/config.toml` has a `paths` override. This override sends those crates to
-`../rsigma/crates/*`. Thus you can use rsigma changes at once. The
-`.dockerignore` excludes this override from the Docker build. Thus the image
-always builds from the pinned git tag. (Cargo prints a warning about the override
-because the rsigma crates depend on each other. The warning is harmless. It does
-not affect correctness.)
+To develop against a live `../rsigma` checkout, add a `[patch.crates-io]`
+section to the workspace `Cargo.toml` that points those crates at
+`../rsigma/crates/*`, and do not commit it.
 
 ## Docker
 

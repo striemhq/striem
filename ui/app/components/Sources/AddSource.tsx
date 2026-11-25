@@ -1,44 +1,26 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Catalog, clean, fetchCatalog } from "./catalog";
+import { useEffect, useMemo, useState } from "react";
+import {
+  Catalog,
+  Delivery,
+  HTTP_TRANSPORT,
+  Product,
+  SearchResult,
+  applyPreset,
+  clean,
+  deliveryVrl,
+  fetchCatalog,
+  fromDelivery,
+  search,
+  sourceTypeLabel,
+} from "./catalog";
 import VectorSourceForm, { VectorSourceState, emptyVectorSource } from "./VectorSourceForm";
-
-interface SourceType {
-  id: string;
-  name: string;
-  description: string;
-}
 
 interface AddSourceModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSourceAdded: () => void;
-}
-
-interface AWSCloudTrailConfig {
-  auth?: {
-    aws_access_key_id?: string;
-    aws_secret_access_key?: string;
-    assume_role?: string;
-  };
-  sqs: {
-    queue_url: string;
-    delete_message: boolean;
-    poll_secs: number;
-    visibility_timeout_secs: number;
-    receive_message_wait_time_secs: number;
-  };
-  region: string;
-  decoding: {
-    codec: string;
-  };
-}
-
-interface OktaConfig {
-  domain: string;
-  token: string;
-  type?: string;
 }
 
 interface HttpSourceConfig {
@@ -51,109 +33,52 @@ interface HttpSourceConfig {
   };
 }
 
-const sourceTypes: SourceType[] = [
-  {
-    id: "aws_cloudtrail",
-    name: "AWS CloudTrail",
-    description: "Ingest AWS CloudTrail logs from SQS"
-  },
-  {
-    id: "okta",
-    name: "Okta",
-    description: "Ingest logs from Okta system logs API"
-  },
-  {
-    id: "http",
-    name: "HTTP",
-    description: "Accept JSON over HTTP with a custom VRL parser"
-  }
-];
+type Step = "select" | "delivery" | "configure";
+type Selection = { kind: "product" | "transport"; id: string } | null;
+
+const emptyHttp = (): HttpSourceConfig => ({ name: "", vrl: "", logsource: { vendor: "", product: "", service: "" } });
+
+/** Drops the empty logsource fields. */
+const logsourceOf = (logsource: Record<string, string>) =>
+  Object.fromEntries(Object.entries(logsource).filter(([, value]) => value.trim() !== ""));
 
 export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceModalProps) {
-  const [step, setStep] = useState<'select' | 'configure'>('select');
-  const [selectedSourceType, setSelectedSourceType] = useState<string>('');
+  const [step, setStep] = useState<Step>("select");
+  const [selection, setSelection] = useState<Selection>(null);
+  const [deliveryId, setDeliveryId] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The Vector sources from the catalog, after StrIEM's own source types.
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [filter, setFilter] = useState('');
+  const [query, setQuery] = useState("");
   const [vectorSource, setVectorSource] = useState<VectorSourceState>(emptyVectorSource);
-  const vectorSpec = catalog?.sources[selectedSourceType];
+  const [httpConfig, setHttpConfig] = useState<HttpSourceConfig>(emptyHttp);
 
   useEffect(() => {
     if (!isOpen || catalog) return;
     fetchCatalog()
       .then(setCatalog)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load the source catalog'));
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load the source catalog"));
   }, [isOpen, catalog]);
 
-  // AWS CloudTrail config state
-  const [awsConfig, setAwsConfig] = useState<AWSCloudTrailConfig>({
-    sqs: {
-      queue_url: '',
-      delete_message: true,
-      poll_secs: 15,
-      visibility_timeout_secs: 300,
-      receive_message_wait_time_secs: 0
-    },
-    region: 'us-east-1',
-    decoding: {
-      codec: 'json'
-    }
-  });
+  const results = useMemo(() => (catalog ? search(catalog, query) : { products: [], transports: [] }), [catalog, query]);
 
-  // Okta config state
-  const [oktaConfig, setOktaConfig] = useState<OktaConfig>({
-    domain: '',
-    token: '',
-    type: 'okta_system_log'
-  });
-
-  const [httpConfig, setHttpConfig] = useState<HttpSourceConfig>({
-    name: '',
-    vrl: '',
-    logsource: {
-      vendor: '',
-      product: '',
-      service: ''
-    }
-  });
+  const product: Product | undefined =
+    selection?.kind === "product" ? catalog?.products[selection.id] : undefined;
+  const delivery: Delivery | undefined = product?.deliveries.find((d) => d.id === deliveryId);
+  // The transport the source is made with: the delivery's, or the one picked.
+  const transport = product ? delivery?.transport : selection?.id;
+  const vectorSpec = transport && transport !== HTTP_TRANSPORT ? catalog?.sources[transport] : undefined;
 
   const resetModal = () => {
-    setStep('select');
-    setSelectedSourceType('');
+    setStep("select");
+    setSelection(null);
+    setDeliveryId("");
     setError(null);
     setLoading(false);
-    setFilter('');
+    setQuery("");
     setVectorSource(emptyVectorSource());
-    setAwsConfig({
-      sqs: {
-        queue_url: '',
-        delete_message: true,
-        poll_secs: 15,
-        visibility_timeout_secs: 300,
-        receive_message_wait_time_secs: 0
-      },
-      region: 'us-east-1',
-      decoding: {
-        codec: 'json'
-      }
-    });
-    setOktaConfig({
-      domain: '',
-      token: '',
-      type: 'okta_system_log'
-    });
-    setHttpConfig({
-      name: '',
-      vrl: '',
-      logsource: {
-        vendor: '',
-        product: '',
-        service: ''
-      }
-    });
+    setHttpConfig(emptyHttp());
   };
 
   const handleClose = () => {
@@ -161,18 +86,37 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
     onClose();
   };
 
+  /** Starts the form for a product's delivery, or a bare transport. */
+  const configure = (p: Product | undefined, d: Delivery | undefined) => {
+    const start = fromDelivery(p, d);
+    setVectorSource(start);
+    setHttpConfig({ name: "", vrl: start.vrl, logsource: start.logsource });
+    setError(null);
+    setStep("configure");
+  };
+
   const handleNext = () => {
-    if (!selectedSourceType) {
-      setError('Please select a source type');
+    if (!selection) {
+      setError("Pick a product or a transport");
       return;
     }
-    setError(null);
-    setStep('configure');
+    if (step === "select" && product) {
+      if (product.deliveries.length > 1) {
+        setDeliveryId(deliveryId && product.deliveries.some((d) => d.id === deliveryId) ? deliveryId : product.deliveries[0].id);
+        setError(null);
+        setStep("delivery");
+        return;
+      }
+      setDeliveryId(product.deliveries[0].id);
+      return configure(product, product.deliveries[0]);
+    }
+    if (step === "delivery") return configure(product, delivery);
+    configure(undefined, undefined);
   };
 
   const handleBack = () => {
-    setStep('select');
     setError(null);
+    setStep(step === "configure" && product && product.deliveries.length > 1 ? "delivery" : "select");
   };
 
   const handleSubmit = async () => {
@@ -180,59 +124,41 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
       setLoading(true);
       setError(null);
 
-      let config: any;
+      const productFields = product && delivery ? { product: selection!.id, delivery: delivery.id } : {};
+      let config: Record<string, unknown>;
       let endpoint: string;
 
-      if (selectedSourceType === 'aws_cloudtrail') {
-        if (!awsConfig.sqs.queue_url) {
-          throw new Error('Queue URL is required');
-        }
-        config = awsConfig;
-        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/aws_cloudtrail`;
-      } else if (selectedSourceType === 'okta') {
-        if (!oktaConfig.domain || !oktaConfig.token) {
-          throw new Error('Domain and token are required');
-        }
-        config = oktaConfig;
-        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/okta`;
-      } else if (selectedSourceType === 'http') {
+      if (transport === HTTP_TRANSPORT) {
         if (!httpConfig.vrl.trim()) {
-          throw new Error('VRL script is required');
+          throw new Error("The OCSF mapping (VRL) is required");
         }
-
-        const filteredLogsource = Object.fromEntries(
-          Object.entries(httpConfig.logsource).filter(([, value]) => value.trim() !== '')
-        );
-
         config = {
           vrl: httpConfig.vrl,
-          logsource: filteredLogsource,
-          ...(httpConfig.name.trim() ? { name: httpConfig.name.trim() } : {})
+          logsource: logsourceOf(httpConfig.logsource),
+          ...(httpConfig.name.trim() ? { name: httpConfig.name.trim() } : {}),
+          ...productFields,
         };
-        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/http`;
-      } else if (vectorSpec && catalog) {
+        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/${HTTP_TRANSPORT}`;
+      } else if (vectorSpec && catalog && transport) {
         if (!vectorSource.vrl.trim()) {
-          throw new Error('The OCSF mapping (VRL) is required');
+          throw new Error("The OCSF mapping (VRL) is required");
         }
-        const logsource = Object.fromEntries(
-          Object.entries(vectorSource.logsource).filter(([, value]) => value.trim() !== '')
-        );
         config = {
           vrl: vectorSource.vrl,
-          logsource,
-          options: clean(vectorSpec.options, vectorSource.options, catalog),
-          ...(vectorSource.name.trim() ? { name: vectorSource.name.trim() } : {})
+          logsource: logsourceOf(vectorSource.logsource),
+          // The API applies the preset too; sending it keeps the request explicit.
+          options: applyPreset(clean(vectorSpec.options, vectorSource.options, catalog), delivery?.preset),
+          ...(vectorSource.name.trim() ? { name: vectorSource.name.trim() } : {}),
+          ...productFields,
         };
-        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/${encodeURIComponent(selectedSourceType)}`;
+        endpoint = `${process.env.NEXT_PUBLIC_API_URL}/sources/${encodeURIComponent(transport)}`;
       } else {
-        throw new Error('Invalid source type');
+        throw new Error("Invalid source type");
       }
 
       const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(config),
       });
 
@@ -241,21 +167,21 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
         throw new Error(`Failed to create source: ${response.status} ${response.statusText} - ${errorText}`);
       }
 
-      let responseJson: any = null;
+      let responseJson: { ingest_path?: string } | null = null;
       try {
         responseJson = await response.json();
       } catch (jsonErr) {
-        console.warn('Failed to parse source creation response as JSON', jsonErr);
+        console.warn("Failed to parse source creation response as JSON", jsonErr);
       }
 
-      if (selectedSourceType === 'http' && responseJson?.ingest_path) {
+      if (transport === HTTP_TRANSPORT && responseJson?.ingest_path) {
         alert(`HTTP source created. Send HTTP requests to: ${responseJson.ingest_path}`);
       }
 
       onSourceAdded();
       handleClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
+      setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
       setLoading(false);
     }
@@ -263,283 +189,91 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
 
   if (!isOpen) return null;
 
+  const heading =
+    step === "select"
+      ? "Add New Source"
+      : step === "delivery"
+        ? `How does ${product?.title} send its logs?`
+        : `Configure ${product?.title ?? sourceTypeLabel(transport ?? "", catalog)}`;
+
   return (
     <div className="modal-overlay">
       <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="p-6">
           <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-semibold text-gray-900">
-              {step === 'select'
-                ? 'Add New Source'
-                : `Configure ${sourceTypes.find(s => s.id === selectedSourceType)?.name ?? vectorSpec?.title ?? selectedSourceType}`}
-            </h2>
-            <button
-              onClick={handleClose}
-              className="text-gray-400 hover:text-gray-600 text-2xl"
-            >
+            <div>
+              <h2 className="text-2xl font-semibold text-gray-900">{heading}</h2>
+              {step === "configure" && product && delivery && (
+                <p className="text-sm text-gray-500 mt-1">
+                  {delivery.title} · {sourceTypeLabel(delivery.transport, catalog)}
+                </p>
+              )}
+            </div>
+            <button onClick={handleClose} className="text-gray-400 hover:text-gray-600 text-2xl" aria-label="Close">
               X
             </button>
           </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-red-700">
-              {error}
-            </div>
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-red-700">{error}</div>
           )}
 
-          {step === 'select' && (
-            <div>
-              <p className="text-gray-600 mb-6">Select the type of source you want to add:</p>
-              <div className="space-y-3">
-                {sourceTypes.map((sourceType) => (
-                  <label
-                    key={sourceType.id}
-                    className="flex items-start p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
-                  >
-                    <input
-                      type="radio"
-                      name="sourceType"
-                      value={sourceType.id}
-                      checked={selectedSourceType === sourceType.id}
-                      onChange={(e) => setSelectedSourceType(e.target.value)}
-                      className="input-radio"
-                    />
-                    <div className="ml-3">
-                      <div className="font-medium text-gray-900">{sourceType.name}</div>
-                      <div className="text-sm text-gray-500">{sourceType.description}</div>
-                    </div>
-                  </label>
-                ))}
-              </div>
+          {step === "select" && (
+            <Picker
+              catalog={catalog}
+              query={query}
+              onQuery={setQuery}
+              results={results}
+              selection={selection}
+              onSelect={(s) => {
+                setSelection(s);
+                setDeliveryId("");
+              }}
+            />
+          )}
 
-              <div className="mt-8">
-                <div className="flex items-end justify-between gap-4 mb-3">
-                  <div>
-                    <h3 className="font-medium text-gray-900">Vector sources</h3>
-                    <p className="text-sm text-gray-500">
-                      Any Vector source{catalog?.vector_version ? ` (Vector ${catalog.vector_version})` : ''}, with your own OCSF mapping.
-                    </p>
-                  </div>
+          {step === "delivery" && product && (
+            <div className="space-y-3">
+              {product.deliveries.map((d) => (
+                <label
+                  key={d.id}
+                  className="flex items-start p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
+                >
                   <input
-                    type="search"
-                    value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
-                    className="input-base max-w-[14rem]"
-                    placeholder="Search sources"
-                    aria-label="Search Vector sources"
+                    type="radio"
+                    name="delivery"
+                    value={d.id}
+                    checked={deliveryId === d.id}
+                    onChange={() => setDeliveryId(d.id)}
+                    className="input-radio"
                   />
-                </div>
-                {!catalog ? (
-                  <div className="text-sm text-gray-500">Loading Vector sources...</div>
-                ) : (
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {Object.entries(catalog.sources)
-                      .filter(([kind, spec]) => {
-                        const q = filter.trim().toLowerCase();
-                        return !q || kind.includes(q) || spec.title.toLowerCase().includes(q);
-                      })
-                      .map(([kind, spec]) => (
-                        <label
-                          key={kind}
-                          className="flex items-start p-3 border border-gray-200 rounded-lg cursor-pointer hover:bg-gray-50"
-                        >
-                          <input
-                            type="radio"
-                            name="sourceType"
-                            value={kind}
-                            checked={selectedSourceType === kind}
-                            onChange={(e) => {
-                              setSelectedSourceType(e.target.value);
-                              setVectorSource(emptyVectorSource());
-                            }}
-                            className="input-radio"
-                          />
-                          <div className="ml-3 min-w-0">
-                            <div className="font-medium text-gray-900">
-                              {spec.title} <span className="text-xs text-gray-400 font-mono">{kind}</span>
-                            </div>
-                            <div className="text-sm text-gray-500 line-clamp-2">{spec.description}</div>
-                          </div>
-                        </label>
-                      ))}
+                  <div className="ml-3">
+                    <div className="font-medium text-gray-900">
+                      {d.title}{" "}
+                      <span className="text-xs text-gray-400 font-mono">{sourceTypeLabel(d.transport, catalog)}</span>
+                    </div>
+                    {d.description && <div className="text-sm text-gray-500">{d.description}</div>}
                   </div>
-                )}
-              </div>
+                </label>
+              ))}
             </div>
           )}
 
-          {step === 'configure' && vectorSpec && catalog && (
+          {step === "configure" && vectorSpec && catalog && transport && (
             <VectorSourceForm
-              kind={selectedSourceType}
+              kind={transport}
               spec={vectorSpec}
               catalog={catalog}
               state={vectorSource}
               onChange={setVectorSource}
+              product={product}
+              delivery={delivery}
             />
           )}
 
-          {step === 'configure' && selectedSourceType === 'aws_cloudtrail' && (
+          {step === "configure" && transport === HTTP_TRANSPORT && (
             <div className="space-y-6">
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">SQS Configuration</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="input-label">
-                      Queue URL *
-                    </label>
-                    <input
-                      type="url"
-                      value={awsConfig.sqs.queue_url}
-                      onChange={(e) => setAwsConfig({
-                        ...awsConfig,
-                        sqs: { ...awsConfig.sqs, queue_url: e.target.value }
-                      })}
-                      className="input-base"
-                      placeholder="https://sqs.us-east-1.amazonaws.com/123456789012/my-queue"
-                      required
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="input-label">
-                        Poll Seconds
-                      </label>
-                      <input
-                        type="number"
-                        value={awsConfig.sqs.poll_secs}
-                        onChange={(e) => setAwsConfig({
-                          ...awsConfig,
-                          sqs: { ...awsConfig.sqs, poll_secs: parseInt(e.target.value) }
-                        })}
-                        className="input-base"
-                        min="1"
-                      />
-                    </div>
-                    <div>
-                      <label className="input-label">
-                        Visibility Timeout (seconds)
-                      </label>
-                      <input
-                        type="number"
-                        value={awsConfig.sqs.visibility_timeout_secs}
-                        onChange={(e) => setAwsConfig({
-                          ...awsConfig,
-                          sqs: { ...awsConfig.sqs, visibility_timeout_secs: parseInt(e.target.value) }
-                        })}
-                        className="input-base"
-                        min="0"
-                      />
-                    </div>
-                  </div>
-                  <div>
-                    <label className="flex items-center">
-                      <input
-                        type="checkbox"
-                        checked={awsConfig.sqs.delete_message}
-                        onChange={(e) => setAwsConfig({
-                          ...awsConfig,
-                          sqs: { ...awsConfig.sqs, delete_message: e.target.checked }
-                        })}
-                        className="input-checkbox"
-                      />
-                      <span className="form-label-inline">Delete message after processing</span>
-                    </label>
-                  </div>
-                </div>
-              </div>
-
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">AWS Configuration</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="input-label">
-                      Region *
-                    </label>
-                    <select
-                      value={awsConfig.region}
-                      onChange={(e) => setAwsConfig({ ...awsConfig, region: e.target.value })}
-                      className="input-select"
-                    >
-                      <option value="us-east-1">us-east-1</option>
-                      <option value="us-east-2">us-east-2</option>
-                      <option value="us-west-1">us-west-1</option>
-                      <option value="us-west-2">us-west-2</option>
-                      <option value="eu-west-1">eu-west-1</option>
-                      <option value="eu-central-1">eu-central-1</option>
-                      <option value="ap-southeast-1">ap-southeast-1</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="input-label">
-                      AWS Access Key ID (Optional - leave empty to use IAM roles)
-                    </label>
-                    <input
-                      type="text"
-                      value={awsConfig.auth?.aws_access_key_id || ''}
-                      onChange={(e) => setAwsConfig({
-                        ...awsConfig,
-                        auth: { ...awsConfig.auth, aws_access_key_id: e.target.value }
-                      })}
-                      className="input-base"
-                    />
-                  </div>
-                  <div>
-                    <label className="input-label">
-                      AWS Secret Access Key (Optional)
-                    </label>
-                    <input
-                      type="password"
-                      value={awsConfig.auth?.aws_secret_access_key || ''}
-                      onChange={(e) => setAwsConfig({
-                        ...awsConfig,
-                        auth: { ...awsConfig.auth, aws_secret_access_key: e.target.value }
-                      })}
-                      className="input-base"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 'configure' && selectedSourceType === 'okta' && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-lg font-medium text-gray-900 mb-4">Okta Configuration</h3>
-                <div className="space-y-4">
-                  <div>
-                    <label className="input-label">
-                      Okta Domain *
-                    </label>
-                    <input
-                      type="text"
-                      value={oktaConfig.domain}
-                      onChange={(e) => setOktaConfig({ ...oktaConfig, domain: e.target.value })}
-                      className="input-base"
-                      placeholder="your-domain.okta.com"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="input-label">
-                      API Token *
-                    </label>
-                    <input
-                      type="password"
-                      value={oktaConfig.token}
-                      onChange={(e) => setOktaConfig({ ...oktaConfig, token: e.target.value })}
-                      className="input-base"
-                      placeholder="Your Okta API token"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {step === 'configure' && selectedSourceType === 'http' && (
-            <div className="space-y-6">
+              {delivery?.description && <p className="text-sm text-gray-600">{delivery.description}</p>}
               <div>
                 <h3 className="text-lg font-medium text-gray-900 mb-4">HTTP Source</h3>
                 <div className="space-y-4">
@@ -550,15 +284,21 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
                       value={httpConfig.name}
                       onChange={(e) => setHttpConfig({ ...httpConfig, name: e.target.value })}
                       className="input-base"
-                      placeholder="My custom HTTP source"
+                      placeholder={`My ${product?.title ?? "HTTP"} source`}
                     />
                   </div>
                   <div>
-                    <label className="input-label">VRL Script *</label>
+                    <label className="input-label">OCSF Mapping (VRL) *</label>
+                    {product && !deliveryVrl(product, delivery) && (
+                      <div className="mb-2 p-3 bg-yellow-50 border border-yellow-200 rounded-md text-yellow-800 text-sm">
+                        StrIEM has no OCSF mapping for {product.title} yet. Write or paste the VRL that maps its
+                        events to OCSF.
+                      </div>
+                    )}
                     <textarea
                       value={httpConfig.vrl}
                       onChange={(e) => setHttpConfig({ ...httpConfig, vrl: e.target.value })}
-                      className="input-base min-h-[160px]"
+                      className="input-base font-mono text-sm min-h-[160px]"
                       placeholder="Write a VRL script to transform incoming HTTP payloads"
                       required
                     />
@@ -569,90 +309,57 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
               <div>
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Sigma Logsource (optional)</h3>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  <div>
-                    <label className="input-label">Vendor</label>
-                    <input
-                      type="text"
-                      value={httpConfig.logsource.vendor}
-                      onChange={(e) => setHttpConfig({
-                        ...httpConfig,
-                        logsource: { ...httpConfig.logsource, vendor: e.target.value }
-                      })}
-                      className="input-base"
-                      placeholder="e.g. custom_vendor"
-                    />
-                  </div>
-                  <div>
-                    <label className="input-label">Product</label>
-                    <input
-                      type="text"
-                      value={httpConfig.logsource.product}
-                      onChange={(e) => setHttpConfig({
-                        ...httpConfig,
-                        logsource: { ...httpConfig.logsource, product: e.target.value }
-                      })}
-                      className="input-base"
-                      placeholder="e.g. webapp"
-                    />
-                  </div>
-                  <div>
-                    <label className="input-label">Service</label>
-                    <input
-                      type="text"
-                      value={httpConfig.logsource.service}
-                      onChange={(e) => setHttpConfig({
-                        ...httpConfig,
-                        logsource: { ...httpConfig.logsource, service: e.target.value }
-                      })}
-                      className="input-base"
-                      placeholder="e.g. auth"
-                    />
-                  </div>
+                  {(["vendor", "product", "service"] as const).map((key) => (
+                    <div key={key}>
+                      <label className="input-label capitalize">{key}</label>
+                      <input
+                        type="text"
+                        value={httpConfig.logsource[key]}
+                        onChange={(e) =>
+                          setHttpConfig({ ...httpConfig, logsource: { ...httpConfig.logsource, [key]: e.target.value } })
+                        }
+                        className="input-base"
+                        placeholder={{ vendor: "e.g. custom_vendor", product: "e.g. webapp", service: "e.g. auth" }[key]}
+                      />
+                    </div>
+                  ))}
                 </div>
-                <p className="text-sm text-gray-500 mt-2">Optional Sigma logsource metadata helps downstream detections classify the events.</p>
+                <p className="text-sm text-gray-500 mt-2">
+                  Optional Sigma logsource metadata helps downstream detections classify the events.
+                </p>
               </div>
             </div>
           )}
 
           <div className="flex justify-end space-x-3 pt-6 mt-6 border-t border-gray-200">
-            {step === 'select' ? (
+            {step !== "configure" ? (
               <>
-                <button
-                  onClick={handleClose}
-                  className="btn-tertiary"
-                >
+                {step === "delivery" && (
+                  <button onClick={handleBack} className="btn-tertiary">
+                    Back
+                  </button>
+                )}
+                <button onClick={handleClose} className="btn-tertiary">
                   Cancel
                 </button>
                 <button
                   onClick={handleNext}
                   className="btn-primary"
-                  disabled={!selectedSourceType}
+                  disabled={!selection || (step === "delivery" && !delivery)}
                 >
                   Next
                 </button>
               </>
             ) : (
               <>
-                <button
-                  onClick={handleBack}
-                  className="btn-tertiary"
-                  disabled={loading}
-                >
+                <button onClick={handleBack} className="btn-tertiary" disabled={loading}>
                   Back
                 </button>
-                <button
-                  onClick={handleClose}
-                  className="btn-tertiary"
-                  disabled={loading}
-                >
+                <button onClick={handleClose} className="btn-tertiary" disabled={loading}>
                   Cancel
                 </button>
-                <button
-                  onClick={handleSubmit}
-                  className="btn-primary"
-                  disabled={loading}
-                >
-                  {loading ? 'Adding...' : 'Add Source'}
+                <button onClick={handleSubmit} className="btn-primary" disabled={loading}>
+                  {loading ? "Adding..." : "Add Source"}
                 </button>
               </>
             )}
@@ -660,5 +367,134 @@ export default function AddSource({ isOpen, onClose, onSourceAdded }: AddSourceM
         </div>
       </div>
     </div>
+  );
+}
+
+interface PickerProps {
+  catalog: Catalog | null;
+  query: string;
+  onQuery: (query: string) => void;
+  results: { products: SearchResult[]; transports: SearchResult[] };
+  selection: Selection;
+  onSelect: (selection: Selection) => void;
+}
+
+/** The search box and the grouped results: products, then transports. */
+function Picker({ catalog, query, onQuery, results, selection, onSelect }: PickerProps) {
+  const searching = query.trim() !== "";
+  const nothing = searching && results.products.length === 0 && results.transports.length === 0;
+  const card = (result: SearchResult) => {
+    const value = { kind: result.kind, id: result.id } as const;
+    const checked = selection?.kind === result.kind && selection.id === result.id;
+    return (
+      <label
+        key={`${result.kind}:${result.id}`}
+        className={`flex items-start p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${checked ? "border-blue-400" : "border-gray-200"}`}
+      >
+        <input
+          type="radio"
+          name="sourceType"
+          value={`${result.kind}:${result.id}`}
+          checked={checked}
+          onChange={() => onSelect(value)}
+          className="input-radio"
+        />
+        <div className="ml-3 min-w-0">
+          {result.kind === "product" ? (
+            <ProductCard product={result.product} catalog={catalog} />
+          ) : (
+            <>
+              <div className="font-medium text-gray-900">
+                {result.title} <span className="text-xs text-gray-400 font-mono">{result.id}</span>
+              </div>
+              <div className="text-sm text-gray-500 line-clamp-2">{result.description}</div>
+            </>
+          )}
+        </div>
+      </label>
+    );
+  };
+
+  return (
+    <div>
+      <input
+        type="search"
+        autoFocus
+        value={query}
+        onChange={(e) => onQuery(e.target.value)}
+        className="input-base"
+        placeholder='Search by software or transport, e.g. "aws cloudtrail", "sentinelone", "kafka"'
+        aria-label="Search sources"
+      />
+      {!catalog ? (
+        <div className="text-sm text-gray-500 mt-4">Loading sources...</div>
+      ) : nothing ? (
+        <div className="text-sm text-gray-500 mt-4">
+          Nothing matches &quot;{query}&quot;. Pick the transport your logs arrive on (for example syslog, HTTP or S3)
+          and bring your own mapping.
+        </div>
+      ) : (
+        <div className="mt-4 space-y-6 max-h-[55vh] overflow-y-auto pr-1">
+          {results.products.length > 0 && (
+            <section>
+              <h3 className="font-medium text-gray-900 mb-2">Products</h3>
+              <div className="space-y-2">{results.products.map(card)}</div>
+            </section>
+          )}
+          {results.transports.length > 0 &&
+            (searching ? (
+              <section>
+                <TransportsHeading catalog={catalog} />
+                <div className="space-y-2">{results.transports.map(card)}</div>
+              </section>
+            ) : (
+              <details>
+                <summary className="cursor-pointer select-none">
+                  <span className="font-medium text-gray-900">Transports ({results.transports.length})</span>
+                  <span className="text-sm text-gray-500"> · bring your own mapping</span>
+                </summary>
+                <div className="space-y-2 mt-2">{results.transports.map(card)}</div>
+              </details>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TransportsHeading({ catalog }: { catalog: Catalog }) {
+  return (
+    <div className="mb-2">
+      <h3 className="font-medium text-gray-900">Transports</h3>
+      <p className="text-sm text-gray-500">
+        Any Vector source{catalog.vector_version ? ` (Vector ${catalog.vector_version})` : ""}, with your own OCSF
+        mapping.
+      </p>
+    </div>
+  );
+}
+
+function ProductCard({ product, catalog }: { product: Product; catalog: Catalog | null }) {
+  const transports = [...new Set(product.deliveries.map((d) => sourceTypeLabel(d.transport, catalog)))];
+  const mapped = !!product.vrl || product.deliveries.some((d) => d.vrl);
+  return (
+    <>
+      <div className="font-medium text-gray-900">
+        {product.title}
+        {mapped ? (
+          <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-800 border border-green-200">
+            OCSF mapping included
+          </span>
+        ) : (
+          <span className="ml-2 text-xs px-2 py-0.5 rounded-full bg-yellow-50 text-yellow-800 border border-yellow-200">
+            Mapping required
+          </span>
+        )}
+      </div>
+      <div className="text-xs text-gray-500">
+        {product.vendor} · {catalog?.categories?.[product.category] ?? product.category} · via {transports.join(", ")}
+      </div>
+      {product.description && <div className="text-sm text-gray-500 line-clamp-2">{product.description}</div>}
+    </>
   );
 }

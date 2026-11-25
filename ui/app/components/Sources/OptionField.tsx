@@ -1,28 +1,36 @@
 "use client";
 
 import { useState } from "react";
-import { Catalog, OptionNode, Values, isRelevant, pickVariant, resolve } from "./catalog";
+import { Catalog, OptionNode, Values, View, childView, isBasic, isRelevant, isUnset, pickVariant, resolve } from "./catalog";
 
 interface ObjectFieldsProps {
   schema: Record<string, OptionNode>;
   values: Values;
   onChange: (values: Values) => void;
   catalog: Catalog;
+  /** What to show: basic or advanced mode, and the hidden (preset) options. Shows all by default. */
+  view?: View;
   /** The dotted path of this object, for input ids. */
   path?: string;
 }
 
+const SHOW_ALL: View = { advanced: true };
+
 /**
- * The fields of an object option. The required options come first; the others
- * are under "Optional settings". An option that does not apply (its
- * `relevant_when` is false) is not shown.
+ * The fields of an object option: the required options, then the basic ones,
+ * then, in advanced mode, the rest. An option that does not apply (its
+ * `relevant_when` is false) or that is hidden (a delivery's preset) is not
+ * shown. A value set on an option that basic mode hides is kept.
  */
-export function ObjectFields({ schema, values, onChange, catalog, path = "" }: ObjectFieldsProps) {
+export function ObjectFields({ schema, values, onChange, catalog, view = SHOW_ALL, path = "" }: ObjectFieldsProps) {
   const entries = Object.entries(schema)
     .map(([name, raw]) => [name, resolve(raw, catalog)] as const)
+    .filter(([name]) => !(view.hidden ?? []).includes(name))
     .filter(([, node]) => isRelevant(node, schema, values, catalog));
   const required = entries.filter(([, node]) => node.required);
-  const optional = entries.filter(([, node]) => !node.required);
+  const basic = entries.filter(([name, node]) => !node.required && isBasic(name, node, view.basic));
+  const advanced = entries.filter(([name, node]) => !isBasic(name, node, view.basic));
+  const hiddenSet = view.advanced ? 0 : advanced.filter(([name]) => !isUnset(values[name])).length;
   const setOne = (name: string, value: unknown) => {
     const next = { ...values };
     if (value === undefined) delete next[name];
@@ -37,6 +45,7 @@ export function ObjectFields({ schema, values, onChange, catalog, path = "" }: O
       value={values[name]}
       onChange={(v) => setOne(name, v)}
       catalog={catalog}
+      view={childView(view, name)}
       path={`${path}${name}`}
     />
   );
@@ -44,13 +53,22 @@ export function ObjectFields({ schema, values, onChange, catalog, path = "" }: O
   return (
     <div className="space-y-4">
       {required.map(field)}
-      {optional.length > 0 && (
-        <details className="rounded-md border border-gray-200" open={required.length === 0 && optional.length <= 4}>
-          <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-gray-700">
-            Optional settings ({optional.length})
-          </summary>
-          <div className="space-y-4 p-3 pt-1">{optional.map(field)}</div>
-        </details>
+      {basic.map(field)}
+      {view.advanced && advanced.length > 0 && (
+        <>
+          {required.length + basic.length > 0 && (
+            <div className="flex items-center gap-2 pt-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+              <span>Advanced</span>
+              <span className="h-px flex-1 bg-gray-200" />
+            </div>
+          )}
+          {advanced.map(field)}
+        </>
+      )}
+      {hiddenSet > 0 && (
+        <p className="text-xs text-gray-500">
+          {hiddenSet} advanced {hiddenSet === 1 ? "setting is" : "settings are"} set here and will be saved.
+        </p>
       )}
     </div>
   );
@@ -62,11 +80,12 @@ interface OptionFieldProps {
   value: unknown;
   onChange: (value: unknown) => void;
   catalog: Catalog;
+  view?: View;
   path: string;
 }
 
 /** One option, with an input for its type. */
-export function OptionField({ name, node, value, onChange, catalog, path }: OptionFieldProps) {
+export function OptionField({ name, node, value, onChange, catalog, view = SHOW_ALL, path }: OptionFieldProps) {
   const label = (
     <label className="input-label" htmlFor={path}>
       <span className="font-mono">{name}</span>
@@ -86,7 +105,14 @@ export function OptionField({ name, node, value, onChange, catalog, path }: Opti
       <fieldset className="rounded-md border border-gray-200 p-3">
         <legend className="px-1 text-sm font-medium text-gray-700 font-mono">{name}</legend>
         {help}
-        <UnionFields node={node} value={(value as Values) ?? {}} onChange={onChange} catalog={catalog} path={path} />
+        <UnionFields
+          node={node}
+          value={(value as Values) ?? {}}
+          onChange={onChange}
+          catalog={catalog}
+          view={view}
+          path={path}
+        />
       </fieldset>
     );
   }
@@ -105,6 +131,7 @@ export function OptionField({ name, node, value, onChange, catalog, path }: Opti
             values={(value as Values) ?? {}}
             onChange={(v) => onChange(Object.keys(v).length ? v : undefined)}
             catalog={catalog}
+            view={view}
             path={`${path}.`}
           />
         </div>
@@ -197,12 +224,14 @@ function UnionFields({
   value,
   onChange,
   catalog,
+  view,
   path,
 }: {
   node: OptionNode;
   value: Values;
   onChange: (value: unknown) => void;
   catalog: Catalog;
+  view: View;
   path: string;
 }) {
   const variants = node.variants ?? {};
@@ -233,6 +262,7 @@ function UnionFields({
           values={value}
           onChange={(v) => onChange(Object.keys(v).length ? v : undefined)}
           catalog={catalog}
+          view={view}
           path={`${path}.`}
         />
       )}

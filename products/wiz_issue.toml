@@ -1,0 +1,14 @@
+id = "wiz_issue"
+title = "Wiz Issues"
+vendor = "Wiz"
+category = "cspm"
+aliases = ["wiz", "cnapp", "cloud security", "findings", "vulnerabilities"]
+description = "Issues and vulnerability findings that Wiz sends by webhook."
+logsource = { product = "wiz", service = "issue" }
+vrl = "ocsf-vrl:wiz/issue/remap.vrl"
+
+[[delivery]]
+id = "webhook"
+title = "Webhook"
+transport = "http"
+description = "A Wiz webhook integration posts each issue to StrIEM's HTTP input."

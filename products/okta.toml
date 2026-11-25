@@ -1,0 +1,18 @@
+id = "okta"
+title = "Okta System Log"
+vendor = "Okta"
+category = "identity"
+aliases = ["okta", "system log", "sso", "idp", "workforce identity"]
+description = "Sign-ins, admin changes and other events from Okta's System Log API."
+# Not SigmaHQ's taxonomy (product: okta, service: okta); kept so existing Okta
+# sources keep their tags. See the open questions in
+# docs/plans/source-products-and-basic-mode.md.
+logsource = { vendor = "okta", product = "audit" }
+vrl = "ocsf-vrl:okta/remap.vrl"
+
+[[delivery]]
+id = "api"
+title = "Okta API"
+transport = "okta"
+description = "Vector polls the System Log API with an API token."
+basic = ["domain", "token"]

@@ -3,8 +3,7 @@
  "vector_version": "0.46.1",
  "skipped": {
   "existing": [
-   "http_server",
-   "okta"
+   "http_server"
   ],
   "metrics_only": [
    "apache_metrics",
@@ -35,16 +34,18 @@
      "description": "Environment variables, the shared config files, or the instance/pod role.",
      "options": {
       "region": {
-       "description": "The [AWS region][aws_region] to send STS requests to.",
+       "description": "The AWS region to send STS requests to.",
        "type": "string",
        "default": null,
-       "example": "us-west-2"
+       "example": "us-west-2",
+       "basic": true
       },
       "profile": {
        "description": "The credentials profile to use.",
        "type": "string",
        "default": "default",
-       "example": "develop"
+       "example": "develop",
+       "basic": true
       },
       "imds": {
        "description": "Configuration for authenticating with AWS through IMDS.",
@@ -86,37 +87,43 @@
        "description": "The AWS access key ID.",
        "type": "string",
        "example": "AKIAIOSFODNN7EXAMPLE",
-       "required": true
+       "required": true,
+       "basic": true
       },
       "secret_access_key": {
        "description": "The AWS secret access key.",
        "secret": true,
        "type": "string",
        "example": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
-       "required": true
+       "required": true,
+       "basic": true
       },
       "assume_role": {
-       "description": "The ARN of an [IAM role][iam_role] to assume.",
+       "description": "The ARN of an IAM role to assume.",
        "type": "string",
-       "example": "arn:aws:iam::123456789098:role/my_role"
+       "example": "arn:aws:iam::123456789098:role/my_role",
+       "basic": true
       },
       "external_id": {
        "description": "The optional unique external ID in conjunction with role to assume.",
        "type": "string",
        "default": null,
-       "example": "randomEXAMPLEidString"
+       "example": "randomEXAMPLEidString",
+       "basic": true
       },
       "session_name": {
-       "description": "The optional [RoleSessionName][role_session_name] is a unique session identifier for your assumed role.",
+       "description": "The optional RoleSessionName is a unique session identifier for your assumed role.",
        "type": "string",
        "default": null,
-       "example": "vector-indexer-role"
+       "example": "vector-indexer-role",
+       "basic": true
       },
       "region": {
-       "description": "The [AWS region][aws_region] to send STS requests to.",
+       "description": "The AWS region to send STS requests to.",
        "type": "string",
        "default": null,
-       "example": "us-west-2"
+       "example": "us-west-2",
+       "basic": true
       }
      }
     },
@@ -128,19 +135,22 @@
        "description": "Path to the credentials file.",
        "type": "string",
        "example": "/my/aws/credentials",
-       "required": true
+       "required": true,
+       "basic": true
       },
       "profile": {
        "description": "The credentials profile to use.",
        "type": "string",
        "default": "default",
-       "example": "develop"
+       "example": "develop",
+       "basic": true
       },
       "region": {
-       "description": "The [AWS region][aws_region] to send STS requests to.",
+       "description": "The AWS region to send STS requests to.",
        "type": "string",
        "default": null,
-       "example": "us-west-2"
+       "example": "us-west-2",
+       "basic": true
       }
      }
     },
@@ -149,22 +159,25 @@
      "description": "Assume an IAM role with the default credentials.",
      "options": {
       "assume_role": {
-       "description": "The ARN of an [IAM role][iam_role] to assume.",
+       "description": "The ARN of an IAM role to assume.",
        "type": "string",
        "example": "arn:aws:iam::123456789098:role/my_role",
-       "required": true
+       "required": true,
+       "basic": true
       },
       "external_id": {
        "description": "The optional unique external ID in conjunction with role to assume.",
        "type": "string",
        "default": null,
-       "example": "randomEXAMPLEidString"
+       "example": "randomEXAMPLEidString",
+       "basic": true
       },
       "session_name": {
-       "description": "The optional [RoleSessionName][role_session_name] is a unique session identifier for your assumed role.",
+       "description": "The optional RoleSessionName is a unique session identifier for your assumed role.",
        "type": "string",
        "default": null,
-       "example": "vector-indexer-role"
+       "example": "vector-indexer-role",
+       "basic": true
       },
       "imds": {
        "description": "Configuration for authenticating with AWS through IMDS.",
@@ -197,10 +210,11 @@
        "unit": "seconds"
       },
       "region": {
-       "description": "The [AWS region][aws_region] to send STS requests to.",
+       "description": "The AWS region to send STS requests to.",
        "type": "string",
        "default": null,
-       "example": "us-west-2"
+       "example": "us-west-2",
+       "basic": true
       }
      }
     }
@@ -213,7 +227,7 @@
    "example": "http://127.0.0.0:5000/path/to/service"
   },
   "aws_region": {
-   "description": "The [AWS region][aws_region] of the target service.",
+   "description": "The AWS region of the target service.",
    "type": "string",
    "default": null,
    "example": "us-east-1"
@@ -232,31 +246,35 @@
        "description": "The Avro schema definition. Please note that the following [`apache_avro::types::Value`] variants are currently *not* supported: * `Date` * `Decimal` * `Duration` * `Fixed` * `TimeMillis`",
        "required": true,
        "type": "string",
-       "example": "{ \"type\": \"record\", \"name\": \"log\", \"fields\": [{ \"name\": \"message\", \"type\": \"string\" }] }"
+       "example": "{ \"type\": \"record\", \"name\": \"log\", \"fields\": [{ \"name\": \"message\", \"type\": \"string\" }] }",
+       "basic": true
       },
       "strip_schema_id_prefix": {
        "description": "For Avro datum encoded in Kafka messages, the bytes are prefixed with the schema ID.  Set this to true to strip the schema ID prefix. According to Confluent Kafka's document.",
        "required": true,
-       "type": "bool"
+       "type": "bool",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "codec": {
      "description": "The codec to use for decoding events.",
      "type": "string",
      "enum": {
-      "avro": "Decodes the raw bytes as as an [Apache Avro][apache_avro] message.",
+      "avro": "Decodes the raw bytes as as an Apache Avro message.",
       "bytes": "Uses the raw bytes as-is.",
-      "gelf": "Decodes the raw bytes as a [GELF][gelf] message.",
-      "influxdb": "Decodes the raw bytes as an [Influxdb Line Protocol][influxdb] message.",
-      "json": "Decodes the raw bytes as [JSON][json].",
-      "native": "Decodes the raw bytes as [native Protocol Buffers format][vector_native_protobuf].",
-      "native_json": "Decodes the raw bytes as [native JSON format][vector_native_json].",
-      "protobuf": "Decodes the raw bytes as [protobuf][protobuf].",
+      "gelf": "Decodes the raw bytes as a GELF message.",
+      "influxdb": "Decodes the raw bytes as an Influxdb Line Protocol message.",
+      "json": "Decodes the raw bytes as JSON.",
+      "native": "Decodes the raw bytes as native Protocol Buffers format.",
+      "native_json": "Decodes the raw bytes as native JSON format.",
+      "protobuf": "Decodes the raw bytes as protobuf.",
       "syslog": "Decodes the raw bytes as a Syslog message.",
-      "vrl": "Decodes the raw bytes as a string and passes them as input to a [VRL][vrl] program."
+      "vrl": "Decodes the raw bytes as a string and passes them as input to a VRL program."
      },
-     "default": "bytes"
+     "default": "bytes",
+     "basic": true
     },
     "gelf": {
      "description": "GELF-specific decoding options.",
@@ -266,7 +284,8 @@
       "lossy": {
        "description": "Determines whether or not to replace invalid UTF-8 sequences instead of failing.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
      }
     },
@@ -278,7 +297,8 @@
       "lossy": {
        "description": "Determines whether or not to replace invalid UTF-8 sequences instead of failing.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
      }
     },
@@ -290,7 +310,8 @@
       "lossy": {
        "description": "Determines whether or not to replace invalid UTF-8 sequences instead of failing.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
      }
     },
@@ -302,7 +323,8 @@
       "lossy": {
        "description": "Determines whether or not to replace invalid UTF-8 sequences instead of failing.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
      }
     },
@@ -314,13 +336,15 @@
       "desc_file": {
        "description": "The path to the protobuf descriptor set file.",
        "type": "string",
-       "default": ""
+       "default": "",
+       "basic": true
       },
       "message_type": {
        "description": "The name of the message type to use for serializing.",
        "type": "string",
        "default": "",
-       "example": "package.Message"
+       "example": "package.Message",
+       "basic": true
       }
      }
     },
@@ -332,7 +356,8 @@
       "lossy": {
        "description": "Determines whether or not to replace invalid UTF-8 sequences instead of failing.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
      }
     },
@@ -343,17 +368,19 @@
      "type": "object",
      "options": {
       "source": {
-       "description": "The [Vector Remap Language][vrl] (VRL) program to execute for each event. Note that the final contents of the `.` target will be used as the decoding result. Compilation error or use of 'abort' in a program will result in a decoding error.",
+       "description": "The Vector Remap Language (VRL) program to execute for each event. Note that the final contents of the `.` target will be used as the decoding result. Compilation error or use of 'abort' in a program will result in a decoding error.",
        "required": true,
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "timezone": {
-       "description": "The name of the timezone to apply to timestamp conversions that do not contain an explicit time zone. The time zone name may be any name in the [TZ database][tz_database], or `local` to indicate system local time.",
+       "description": "The name of the timezone to apply to timestamp conversions that do not contain an explicit time zone. The time zone name may be any name in the TZ database, or `local` to indicate system local time.",
        "type": "string",
        "default": null,
        "example": "local"
       }
-     }
+     },
+     "basic": true
     }
    }
   },
@@ -370,14 +397,16 @@
       "delimiter": {
        "description": "The character that delimits byte sequences.",
        "required": true,
-       "type": "char"
+       "type": "char",
+       "basic": true
       },
       "max_length": {
        "description": "The maximum length of the byte buffer.",
        "type": "uint",
        "default": null
       }
-     }
+     },
+     "basic": true
     },
     "chunked_gelf": {
      "description": "Options for the chunked GELF decoder.",
@@ -393,7 +422,8 @@
         "None": "Do not decompress the message.",
         "Zlib": "Use Zlib decompression."
        },
-       "default": "Auto"
+       "default": "Auto",
+       "basic": true
       },
       "max_length": {
        "description": "The maximum length of a single GELF message, in bytes. Messages longer than this length will be dropped. If this option is not set, the decoder does not limit the length of messages and the per-message memory is unbounded.",
@@ -403,7 +433,8 @@
       "pending_messages_limit": {
        "description": "The maximum number of pending incomplete messages. If this limit is reached, the decoder starts dropping chunks of new messages, ensuring the memory usage of the decoder's state is bounded. If this option is not set, the decoder does not limit the number of pending messages and the memory usage of its messages buffer can grow unbounded. This matches Graylog Server's behavior.",
        "type": "uint",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "timeout_secs": {
        "description": "The timeout, in seconds, for a message to be fully received. If the timeout is reached, the decoder drops all the received chunks of the timed out message.",
@@ -421,24 +452,28 @@
       "length_field_is_big_endian": {
        "description": "Length field byte order (little or big endian)",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       },
       "length_field_length": {
        "description": "Number of bytes representing the field length",
        "type": "uint",
-       "default": 4
+       "default": 4,
+       "basic": true
       },
       "length_field_offset": {
        "description": "Number of bytes in the header before the length field",
        "type": "uint",
-       "default": 0
+       "default": 0,
+       "basic": true
       },
       "max_frame_length": {
        "description": "Maximum frame length",
        "type": "uint",
        "default": 8388608
       }
-     }
+     },
+     "basic": true
     },
     "method": {
      "description": "The framing method.",
@@ -449,9 +484,10 @@
       "chunked_gelf": "Byte frames which are chunked GELF messages.",
       "length_delimited": "Byte frames which are prefixed by an unsigned big-endian 32-bit integer indicating the length.",
       "newline_delimited": "Byte frames which are delimited by a newline character.",
-      "octet_counting": "Byte frames according to the [octet counting][octet_counting] format."
+      "octet_counting": "Byte frames according to the octet counting format."
      },
-     "default": "bytes"
+     "default": "bytes",
+     "basic": true
     },
     "newline_delimited": {
      "description": "Options for the newline delimited decoder.",
@@ -492,14 +528,16 @@
       "delimiter": {
        "description": "The character that delimits byte sequences.",
        "required": true,
-       "type": "char"
+       "type": "char",
+       "basic": true
       },
       "max_length": {
        "description": "The maximum length of the byte buffer.",
        "type": "uint",
        "default": null
       }
-     }
+     },
+     "basic": true
     },
     "chunked_gelf": {
      "description": "Options for the chunked GELF decoder.",
@@ -515,7 +553,8 @@
         "None": "Do not decompress the message.",
         "Zlib": "Use Zlib decompression."
        },
-       "default": "Auto"
+       "default": "Auto",
+       "basic": true
       },
       "max_length": {
        "description": "The maximum length of a single GELF message, in bytes. Messages longer than this length will be dropped. If this option is not set, the decoder does not limit the length of messages and the per-message memory is unbounded.",
@@ -525,7 +564,8 @@
       "pending_messages_limit": {
        "description": "The maximum number of pending incomplete messages. If this limit is reached, the decoder starts dropping chunks of new messages, ensuring the memory usage of the decoder's state is bounded. If this option is not set, the decoder does not limit the number of pending messages and the memory usage of its messages buffer can grow unbounded. This matches Graylog Server's behavior.",
        "type": "uint",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "timeout_secs": {
        "description": "The timeout, in seconds, for a message to be fully received. If the timeout is reached, the decoder drops all the received chunks of the timed out message.",
@@ -543,24 +583,28 @@
       "length_field_is_big_endian": {
        "description": "Length field byte order (little or big endian)",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       },
       "length_field_length": {
        "description": "Number of bytes representing the field length",
        "type": "uint",
-       "default": 4
+       "default": 4,
+       "basic": true
       },
       "length_field_offset": {
        "description": "Number of bytes in the header before the length field",
        "type": "uint",
-       "default": 0
+       "default": 0,
+       "basic": true
       },
       "max_frame_length": {
        "description": "Maximum frame length",
        "type": "uint",
        "default": 8388608
       }
-     }
+     },
+     "basic": true
     },
     "method": {
      "description": "The framing method.",
@@ -572,9 +616,10 @@
       "chunked_gelf": "Byte frames which are chunked GELF messages.",
       "length_delimited": "Byte frames which are prefixed by an unsigned big-endian 32-bit integer indicating the length.",
       "newline_delimited": "Byte frames which are delimited by a newline character.",
-      "octet_counting": "Byte frames according to the [octet counting][octet_counting] format."
+      "octet_counting": "Byte frames according to the octet counting format."
      },
-     "example": "bytes"
+     "example": "bytes",
+     "basic": true
     },
     "newline_delimited": {
      "description": "Options for the newline delimited decoder.",
@@ -609,7 +654,8 @@
     "include_file_tag": {
      "description": "Whether or not to include the \"file\" tag on the component's corresponding internal metrics.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     }
    }
   },
@@ -640,7 +686,8 @@
      "description": "The time to wait before starting to send TCP keepalive probes on an idle connection.",
      "type": "uint",
      "default": null,
-     "unit": "seconds"
+     "unit": "seconds",
+     "basic": true
     }
    }
   },
@@ -652,7 +699,8 @@
      "description": "Regular expression pattern that is used to determine whether or not more lines should be read.",
      "required": true,
      "type": "string",
-     "example": "^[\\s]+"
+     "example": "^[\\s]+",
+     "basic": true
     },
     "mode": {
      "description": "Aggregation mode.",
@@ -664,20 +712,23 @@
       "halt_before": "All consecutive lines not matching this pattern are included in the group.",
       "halt_with": "All consecutive lines, up to and including the first line matching this pattern, are included in the group."
      },
-     "example": "continue_past"
+     "example": "continue_past",
+     "basic": true
     },
     "start_pattern": {
      "description": "Regular expression pattern that is used to match the start of a new message.",
      "required": true,
      "type": "string",
-     "example": "^[\\s]+"
+     "example": "^[\\s]+",
+     "basic": true
     },
     "timeout_ms": {
      "description": "The maximum amount of time to wait for the next additional line, in milliseconds.",
      "required": true,
      "type": "uint",
      "example": 1000,
-     "unit": "milliseconds"
+     "unit": "milliseconds",
+     "basic": true
     }
    }
   },
@@ -688,19 +739,22 @@
     "enabled": {
      "description": "Enables proxying support.",
      "type": "bool",
-     "default": true
+     "default": true,
+     "basic": true
     },
     "http": {
      "description": "Proxy endpoint to use when proxying HTTP traffic.",
      "type": "string",
      "default": null,
-     "example": "http://foo.bar:3128"
+     "example": "http://foo.bar:3128",
+     "basic": true
     },
     "https": {
      "description": "Proxy endpoint to use when proxying HTTPS traffic.",
      "type": "string",
      "default": null,
-     "example": "http://foo.bar:3128"
+     "example": "http://foo.bar:3128",
+     "basic": true
     },
     "no_proxy": {
      "description": "A list of hosts to avoid proxying.",
@@ -709,7 +763,8 @@
       "type": "string",
       "example": "localhost"
      },
-     "default": []
+     "default": [],
+     "basic": true
     }
    }
   },
@@ -724,53 +779,62 @@
       "type": "string",
       "example": "h2"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "ca_file": {
      "description": "Absolute path to an additional CA certificate file.",
      "type": "string",
      "default": null,
-     "example": "/path/to/certificate_authority.crt"
+     "example": "/path/to/certificate_authority.crt",
+     "basic": true
     },
     "crt_file": {
      "description": "Absolute path to a certificate file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.crt"
+     "example": "/path/to/host_certificate.crt",
+     "basic": true
     },
     "enabled": {
      "description": "Whether or not to require TLS for incoming or outgoing connections.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "key_file": {
      "description": "Absolute path to a private key file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.key"
+     "example": "/path/to/host_certificate.key",
+     "basic": true
     },
     "key_pass": {
      "description": "Passphrase used to unlock the encrypted key file.",
      "secret": true,
      "type": "string",
      "default": null,
-     "example": "${KEY_PASS_ENV_VAR}"
+     "example": "${KEY_PASS_ENV_VAR}",
+     "basic": true
     },
     "server_name": {
      "description": "Server name to use when using Server Name Indication (SNI).",
      "type": "string",
      "default": null,
-     "example": "www.example.com"
+     "example": "www.example.com",
+     "basic": true
     },
     "verify_certificate": {
      "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "verify_hostname": {
      "description": "Enables hostname verification.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   },
@@ -785,48 +849,56 @@
       "type": "string",
       "example": "h2"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "ca_file": {
      "description": "Absolute path to an additional CA certificate file.",
      "type": "string",
      "default": null,
-     "example": "/path/to/certificate_authority.crt"
+     "example": "/path/to/certificate_authority.crt",
+     "basic": true
     },
     "crt_file": {
      "description": "Absolute path to a certificate file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.crt"
+     "example": "/path/to/host_certificate.crt",
+     "basic": true
     },
     "key_file": {
      "description": "Absolute path to a private key file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.key"
+     "example": "/path/to/host_certificate.key",
+     "basic": true
     },
     "key_pass": {
      "description": "Passphrase used to unlock the encrypted key file.",
      "secret": true,
      "type": "string",
      "default": null,
-     "example": "${KEY_PASS_ENV_VAR}"
+     "example": "${KEY_PASS_ENV_VAR}",
+     "basic": true
     },
     "server_name": {
      "description": "Server name to use when using Server Name Indication (SNI).",
      "type": "string",
      "default": null,
-     "example": "www.example.com"
+     "example": "www.example.com",
+     "basic": true
     },
     "verify_certificate": {
      "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "verify_hostname": {
      "description": "Enables hostname verification.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   },
@@ -842,13 +914,15 @@
       "type": "string",
       "example": "h2"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "ca_file": {
      "description": "Absolute path to an additional CA certificate file.",
      "type": "string",
      "default": null,
-     "example": "/path/to/certificate_authority.crt"
+     "example": "/path/to/certificate_authority.crt",
+     "basic": true
     },
     "client_metadata_key": {
      "description": "Event field for client certificate metadata.",
@@ -859,41 +933,48 @@
      "description": "Absolute path to a certificate file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.crt"
+     "example": "/path/to/host_certificate.crt",
+     "basic": true
     },
     "enabled": {
      "description": "Whether or not to require TLS for incoming or outgoing connections.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "key_file": {
      "description": "Absolute path to a private key file used to identify this server.",
      "type": "string",
      "default": null,
-     "example": "/path/to/host_certificate.key"
+     "example": "/path/to/host_certificate.key",
+     "basic": true
     },
     "key_pass": {
      "description": "Passphrase used to unlock the encrypted key file.",
      "secret": true,
      "type": "string",
      "default": null,
-     "example": "${KEY_PASS_ENV_VAR}"
+     "example": "${KEY_PASS_ENV_VAR}",
+     "basic": true
     },
     "server_name": {
      "description": "Server name to use when using Server Name Indication (SNI).",
      "type": "string",
      "default": null,
-     "example": "www.example.com"
+     "example": "www.example.com",
+     "basic": true
     },
     "verify_certificate": {
      "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "verify_hostname": {
      "description": "Enables hostname verification.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   }
@@ -911,13 +992,15 @@
      "required": true,
      "secret": true,
      "type": "string",
-     "example": "amqp://user:password@127.0.0.1:5672/%2f?timeout=10"
+     "example": "amqp://user:password@127.0.0.1:5672/%2f?timeout=10",
+     "basic": true
     },
     "consumer": {
      "description": "The identifier for the consumer.",
      "type": "string",
      "default": "vector",
-     "example": "consumer-group-name"
+     "example": "consumer-group-name",
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -938,7 +1021,8 @@
     "queue": {
      "description": "The name of the queue to consume.",
      "type": "string",
-     "default": "vector"
+     "default": "vector",
+     "basic": true
     },
     "routing_key_field": {
      "description": "The `AMQP` routing key.",
@@ -965,13 +1049,15 @@
       "type": "string",
       "example": "A94A8FE5CCB19BA61C4C08"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "address": {
      "description": "The socket address to listen for connections on.",
      "required": true,
      "type": "string",
-     "example": "0.0.0.0:443"
+     "example": "0.0.0.0:443",
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -990,12 +1076,14 @@
       "gzip": "GZIP.",
       "none": "Uncompressed."
      },
-     "default": "auto"
+     "default": "auto",
+     "basic": true
     },
     "store_access_key": {
      "description": "Whether or not to store the AWS Firehose Access Key in event secrets.",
      "required": true,
-     "type": "bool"
+     "type": "bool",
+     "basic": true
     },
     "tls": {
      "$ref": "tls"
@@ -1010,7 +1098,8 @@
    ],
    "options": {
     "auth": {
-     "$ref": "aws_auth"
+     "$ref": "aws_auth",
+     "basic": true
     },
     "compression": {
      "description": "The compression scheme used for decompressing objects retrieved from S3.",
@@ -1047,14 +1136,16 @@
         "delimiter": {
          "description": "The character that delimits byte sequences.",
          "required": true,
-         "type": "char"
+         "type": "char",
+         "basic": true
         },
         "max_length": {
          "description": "The maximum length of the byte buffer.",
          "type": "uint",
          "default": null
         }
-       }
+       },
+       "basic": true
       },
       "chunked_gelf": {
        "description": "Options for the chunked GELF decoder.",
@@ -1070,7 +1161,8 @@
           "None": "Do not decompress the message.",
           "Zlib": "Use Zlib decompression."
          },
-         "default": "Auto"
+         "default": "Auto",
+         "basic": true
         },
         "max_length": {
          "description": "The maximum length of a single GELF message, in bytes. Messages longer than this length will be dropped. If this option is not set, the decoder does not limit the length of messages and the per-message memory is unbounded.",
@@ -1080,7 +1172,8 @@
         "pending_messages_limit": {
          "description": "The maximum number of pending incomplete messages. If this limit is reached, the decoder starts dropping chunks of new messages, ensuring the memory usage of the decoder's state is bounded. If this option is not set, the decoder does not limit the number of pending messages and the memory usage of its messages buffer can grow unbounded. This matches Graylog Server's behavior.",
          "type": "uint",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "timeout_secs": {
          "description": "The timeout, in seconds, for a message to be fully received. If the timeout is reached, the decoder drops all the received chunks of the timed out message.",
@@ -1098,24 +1191,28 @@
         "length_field_is_big_endian": {
          "description": "Length field byte order (little or big endian)",
          "type": "bool",
-         "default": true
+         "default": true,
+         "basic": true
         },
         "length_field_length": {
          "description": "Number of bytes representing the field length",
          "type": "uint",
-         "default": 4
+         "default": 4,
+         "basic": true
         },
         "length_field_offset": {
          "description": "Number of bytes in the header before the length field",
          "type": "uint",
-         "default": 0
+         "default": 0,
+         "basic": true
         },
         "max_frame_length": {
          "description": "Maximum frame length",
          "type": "uint",
          "default": 8388608
         }
-       }
+       },
+       "basic": true
       },
       "method": {
        "description": "The framing method.",
@@ -1126,9 +1223,10 @@
         "chunked_gelf": "Byte frames which are chunked GELF messages.",
         "length_delimited": "Byte frames which are prefixed by an unsigned big-endian 32-bit integer indicating the length.",
         "newline_delimited": "Byte frames which are delimited by a newline character.",
-        "octet_counting": "Byte frames according to the [octet counting][octet_counting] format."
+        "octet_counting": "Byte frames according to the octet counting format."
        },
-       "default": "newline_delimited"
+       "default": "newline_delimited",
+       "basic": true
       },
       "newline_delimited": {
        "description": "Options for the newline delimited decoder.",
@@ -1163,7 +1261,8 @@
      "$ref": "proxy"
     },
     "region": {
-     "$ref": "aws_region"
+     "$ref": "aws_region",
+     "basic": true
     },
     "sqs": {
      "description": "Configuration options for SQS.",
@@ -1192,13 +1291,15 @@
          "required": true,
          "type": "uint",
          "example": 3600,
-         "unit": "seconds"
+         "unit": "seconds",
+         "basic": true
         },
         "queue_url": {
          "description": "The URL of the queue to forward events to when they are older than `max_age_secs`.",
          "required": true,
          "type": "string",
-         "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue"
+         "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue",
+         "basic": true
         }
        }
       },
@@ -1235,7 +1336,8 @@
        "description": "The URL of the SQS queue to poll for bucket notifications.",
        "required": true,
        "type": "string",
-       "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue"
+       "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue",
+       "basic": true
       },
       "read_timeout_seconds": {
        "description": "The read timeout for AWS requests",
@@ -1255,48 +1357,56 @@
           "type": "string",
           "example": "h2"
          },
-         "default": null
+         "default": null,
+         "basic": true
         },
         "ca_file": {
          "description": "Absolute path to an additional CA certificate file.",
          "type": "string",
          "default": null,
-         "example": "/path/to/certificate_authority.crt"
+         "example": "/path/to/certificate_authority.crt",
+         "basic": true
         },
         "crt_file": {
          "description": "Absolute path to a certificate file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.crt"
+         "example": "/path/to/host_certificate.crt",
+         "basic": true
         },
         "key_file": {
          "description": "Absolute path to a private key file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.key"
+         "example": "/path/to/host_certificate.key",
+         "basic": true
         },
         "key_pass": {
          "description": "Passphrase used to unlock the encrypted key file.",
          "secret": true,
          "type": "string",
          "default": null,
-         "example": "${KEY_PASS_ENV_VAR}"
+         "example": "${KEY_PASS_ENV_VAR}",
+         "basic": true
         },
         "server_name": {
          "description": "Server name to use when using Server Name Indication (SNI).",
          "type": "string",
          "default": null,
-         "example": "www.example.com"
+         "example": "www.example.com",
+         "basic": true
         },
         "verify_certificate": {
          "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "verify_hostname": {
          "description": "Enables hostname verification.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         }
        }
       },
@@ -1306,7 +1416,8 @@
        "default": 300,
        "unit": "seconds"
       }
-     }
+     },
+     "basic": true
     },
     "tls_options": {
      "description": "TLS configuration.",
@@ -1319,48 +1430,56 @@
         "type": "string",
         "example": "h2"
        },
-       "default": null
+       "default": null,
+       "basic": true
       },
       "ca_file": {
        "description": "Absolute path to an additional CA certificate file.",
        "type": "string",
        "default": null,
-       "example": "/path/to/certificate_authority.crt"
+       "example": "/path/to/certificate_authority.crt",
+       "basic": true
       },
       "crt_file": {
        "description": "Absolute path to a certificate file used to identify this server.",
        "type": "string",
        "default": null,
-       "example": "/path/to/host_certificate.crt"
+       "example": "/path/to/host_certificate.crt",
+       "basic": true
       },
       "key_file": {
        "description": "Absolute path to a private key file used to identify this server.",
        "type": "string",
        "default": null,
-       "example": "/path/to/host_certificate.key"
+       "example": "/path/to/host_certificate.key",
+       "basic": true
       },
       "key_pass": {
        "description": "Passphrase used to unlock the encrypted key file.",
        "secret": true,
        "type": "string",
        "default": null,
-       "example": "${KEY_PASS_ENV_VAR}"
+       "example": "${KEY_PASS_ENV_VAR}",
+       "basic": true
       },
       "server_name": {
        "description": "Server name to use when using Server Name Indication (SNI).",
        "type": "string",
        "default": null,
-       "example": "www.example.com"
+       "example": "www.example.com",
+       "basic": true
       },
       "verify_certificate": {
        "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "verify_hostname": {
        "description": "Enables hostname verification.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       }
      }
     }
@@ -1374,7 +1493,8 @@
    ],
    "options": {
     "auth": {
-     "$ref": "aws_auth"
+     "$ref": "aws_auth",
+     "basic": true
     },
     "client_concurrency": {
      "description": "Number of concurrent tasks to create for polling the queue for messages.",
@@ -1408,10 +1528,12 @@
      "description": "The URL of the SQS queue to poll for messages.",
      "required": true,
      "type": "string",
-     "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue"
+     "example": "https://sqs.us-east-2.amazonaws.com/123456789012/MyQueue",
+     "basic": true
     },
     "region": {
-     "$ref": "aws_region"
+     "$ref": "aws_region",
+     "basic": true
     },
     "tls": {
      "$ref": "tls_amqp"
@@ -1437,7 +1559,8 @@
      "description": "The socket address to accept connections on.",
      "required": true,
      "type": "string",
-     "example": "0.0.0.0:80"
+     "example": "0.0.0.0:80",
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -1445,17 +1568,20 @@
     "disable_logs": {
      "description": "If this is set to `true`, logs are not accepted by the component.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "disable_metrics": {
      "description": "If this is set to `true`, metrics (beta) are not accepted by the component.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "disable_traces": {
      "description": "If this is set to `true`, traces (alpha) are not accepted by the component.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "framing": {
      "$ref": "framing"
@@ -1466,12 +1592,14 @@
     "multiple_outputs": {
      "description": "If this is set to `true`, logs, metrics (beta), and traces (alpha) are sent to different outputs.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "parse_ddtags": {
      "description": "If this is set to `true`, when log events contain the field `ddtags`, the string value that contains a list of key:value pairs set by the Agent is parsed and expanded into an array.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "store_api_key": {
      "description": "If this is set to `true`, when incoming events contain a Datadog API key, it is stored in the event metadata and used if the event is sent to a Datadog sink.",
@@ -1493,7 +1621,8 @@
     "count": {
      "description": "The total number of lines to output.",
      "type": "uint",
-     "default": 9223372036854776000
+     "default": 9223372036854776000,
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -1503,14 +1632,15 @@
      "required": true,
      "type": "string",
      "enum": {
-      "apache_common": "Randomly generated logs in [Apache common][apache_common] format.",
-      "apache_error": "Randomly generated logs in [Apache error][apache_error] format.",
-      "bsd_syslog": "Randomly generated logs in Syslog format ([RFC 3164][syslog_3164]).",
-      "json": "Randomly generated HTTP server logs in [JSON][json] format.",
+      "apache_common": "Randomly generated logs in Apache common format.",
+      "apache_error": "Randomly generated logs in Apache error format.",
+      "bsd_syslog": "Randomly generated logs in Syslog format (RFC 3164).",
+      "json": "Randomly generated HTTP server logs in JSON format.",
       "shuffle": "Lines are chosen at random from the list specified using `lines`.",
-      "syslog": "Randomly generated logs in Syslog format ([RFC 5424][syslog_5424])."
+      "syslog": "Randomly generated logs in Syslog format (RFC 5424)."
      },
-     "example": "apache_common"
+     "example": "apache_common",
+     "basic": true
     },
     "framing": {
      "$ref": "framing"
@@ -1520,7 +1650,8 @@
      "type": "float",
      "default": 1,
      "example": 1,
-     "unit": "seconds"
+     "unit": "seconds",
+     "basic": true
     },
     "lines": {
      "description": "The list of lines to output.",
@@ -1530,7 +1661,8 @@
      "items": {
       "type": "string",
       "example": "line1"
-     }
+     },
+     "basic": true
     },
     "sequence": {
      "description": "If `true`, each output line starts with an increasing sequence number, beginning with 0.",
@@ -1552,7 +1684,8 @@
      "required": true,
      "relevant_when": "mode = \"tcp\"",
      "type": "string",
-     "example": "0.0.0.0:9000"
+     "example": "0.0.0.0:9000",
+     "basic": true
     },
     "connection_limit": {
      "description": "The maximum number of TCP connections that are allowed at any given time.",
@@ -1572,7 +1705,8 @@
     "lowercase_hostnames": {
      "description": "Whether to downcase all DNSTAP hostnames received for consistency",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "max_connection_duration_secs": {
      "description": "Maximum duration to keep each connection open. Connections open for longer than this duration are closed.",
@@ -1600,12 +1734,14 @@
       "tcp": "Listen on TCP.",
       "unix": "Listen on a Unix domain socket"
      },
-     "example": "tcp"
+     "example": "tcp",
+     "basic": true
     },
     "multithreaded": {
      "description": "Whether or not to concurrently process DNSTAP frames.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "permit_origin": {
      "description": "List of allowed origin IP networks. IP addresses must be in CIDR notation.",
@@ -1626,7 +1762,8 @@
     "raw_data_only": {
      "description": "Whether or not to skip parsing or decoding of DNSTAP frames.",
      "type": "bool",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "receive_buffer_bytes": {
      "description": "The size of the receive buffer used for each connection.",
@@ -1653,7 +1790,8 @@
      "description": "Absolute path to the socket file to read DNSTAP data from.",
      "required": true,
      "relevant_when": "mode = \"unix\"",
-     "type": "string"
+     "type": "string",
+     "basic": true
     },
     "socket_receive_buffer_size": {
      "description": "The size, in bytes, of the receive buffer used for the socket.",
@@ -1690,7 +1828,8 @@
      "description": "Docker host to connect to.",
      "type": "string",
      "default": null,
-     "example": "http://localhost:2375"
+     "example": "http://localhost:2375",
+     "basic": true
     },
     "exclude_containers": {
      "description": "A list of container IDs or names of containers to exclude from log collection.",
@@ -1699,7 +1838,8 @@
       "type": "string",
       "example": "exclude_"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "host_key": {
      "description": "Overrides the name of the log field used to add the current hostname to each event.",
@@ -1713,7 +1853,8 @@
       "type": "string",
       "example": "include_"
      },
-     "default": null
+     "default": null,
+     "basic": true
     },
     "include_images": {
      "description": "A list of image names to match against.",
@@ -1754,17 +1895,20 @@
       "ca_file": {
        "description": "Path to the CA certificate file.",
        "required": true,
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "crt_file": {
        "description": "Path to the TLS certificate file.",
        "required": true,
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "key_file": {
        "description": "Path to the TLS key file.",
        "required": true,
-       "type": "string"
+       "type": "string",
+       "basic": true
       }
      }
     }
@@ -1780,7 +1924,8 @@
     "clear_environment": {
      "description": "Whether or not to clear the environment before setting custom environment variables.",
      "type": "bool",
-     "default": false
+     "default": false,
+     "basic": true
     },
     "command": {
      "description": "The command to run, plus any arguments required.",
@@ -1789,7 +1934,8 @@
      "items": {
       "type": "string",
       "example": "echo"
-     }
+     },
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -1800,7 +1946,8 @@
      "values": {
       "required": true,
       "type": "string"
-     }
+     },
+     "basic": true
     },
     "framing": {
      "$ref": "framing_exec"
@@ -1808,7 +1955,8 @@
     "include_stderr": {
      "description": "Whether or not the output from stderr should be included when generating events.",
      "type": "bool",
-     "default": true
+     "default": true,
+     "basic": true
     },
     "maximum_buffer_size_bytes": {
      "description": "The maximum buffer size allowed before a log event is generated.",
@@ -1823,7 +1971,8 @@
       "scheduled": "The command is run on a schedule.",
       "streaming": "The command is run until it exits, potentially being restarted."
      },
-     "example": "scheduled"
+     "example": "scheduled",
+     "basic": true
     },
     "scheduled": {
      "description": "Configuration options for scheduled commands.",
@@ -1832,9 +1981,11 @@
       "exec_interval_secs": {
        "description": "The interval, in seconds, between scheduled command runs.",
        "type": "uint",
-       "default": 60
+       "default": 60,
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "streaming": {
      "description": "Configuration options for streaming commands.",
@@ -1843,19 +1994,23 @@
       "respawn_interval_secs": {
        "description": "The amount of time, in seconds, before rerunning a streaming command that exited.",
        "type": "uint",
-       "default": 5
+       "default": 5,
+       "basic": true
       },
       "respawn_on_exit": {
        "description": "Whether or not the command should be rerun if the command exits.",
        "type": "bool",
-       "default": true
+       "default": true,
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "working_directory": {
      "description": "The directory in which to run the command.",
      "type": "string",
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   },
@@ -1880,7 +2035,8 @@
        "description": "Encoding of the source messages.",
        "required": true,
        "type": "string",
-       "example": "utf-16le"
+       "example": "utf-16le",
+       "basic": true
       }
      }
     },
@@ -1891,7 +2047,8 @@
       "type": "string",
       "example": "/var/log/binary-file.log"
      },
-     "default": []
+     "default": [],
+     "basic": true
     },
     "file_key": {
      "description": "Overrides the name of the log field used to add the file path to each event.",
@@ -1922,9 +2079,10 @@
        "type": "string",
        "enum": {
         "checksum": "Read lines from the beginning of the file and compute a checksum over them.",
-        "device_and_inode": "Use the [device and inode][inode] as the identifier."
+        "device_and_inode": "Use the device and inode as the identifier."
        },
-       "default": "checksum"
+       "default": "checksum",
+       "basic": true
       }
      }
     },
@@ -1964,7 +2122,8 @@
      "items": {
       "type": "string",
       "example": "/var/log/**/*.log"
-     }
+     },
+     "basic": true
     },
     "internal_metrics": {
      "$ref": "internal_metrics"
@@ -2039,7 +2198,8 @@
      "description": "The file descriptor number to read from.",
      "required": true,
      "type": "uint",
-     "example": 10
+     "example": 10,
+     "basic": true
     },
     "framing": {
      "$ref": "framing_exec"
@@ -2069,7 +2229,8 @@
      "required": true,
      "relevant_when": "mode = \"tcp\"",
      "type": "string",
-     "example": "0.0.0.0:9000"
+     "example": "0.0.0.0:9000",
+     "basic": true
     },
     "connection_limit": {
      "description": "The maximum number of TCP connections that are allowed at any given time.",
@@ -2089,14 +2250,16 @@
       "tcp": "Listen on TCP port",
       "unix": "Listen on unix stream socket"
      },
-     "example": "tcp"
+     "example": "tcp",
+     "basic": true
     },
     "path": {
      "description": "The Unix socket path.",
      "required": true,
      "relevant_when": "mode = \"unix\"",
      "type": "string",
-     "example": "/path/to/socket"
+     "example": "/path/to/socket",
+     "basic": true
     },
     "permit_origin": {
      "description": "List of allowed origin IP networks. IP addresses must be in CIDR notation.",
@@ -2142,15 +2305,16 @@
      "unit": "seconds"
     },
     "api_key": {
-     "description": "An [API key][gcp_api_key].",
+     "description": "An API key.",
      "secret": true,
      "type": "string",
      "default": null
     },
     "credentials_path": {
-     "description": "Path to a [service account][gcp_service_account_credentials] credentials JSON file.",
+     "description": "Path to a service account credentials JSON file.",
      "type": "string",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -2190,7 +2354,8 @@
      "description": "The project name from which to pull logs.",
      "required": true,
      "type": "string",
-     "example": "my-log-source-project"
+     "example": "my-log-source-project",
+     "basic": true
     },
     "proxy": {
      "$ref": "proxy"
@@ -2205,7 +2370,8 @@
      "description": "The subscription within the project which is configured to receive logs.",
      "required": true,
      "type": "string",
-     "example": "my-vector-source-subscription"
+     "example": "my-vector-source-subscription",
+     "basic": true
     },
     "tls": {
      "$ref": "tls_amqp"
@@ -2223,7 +2389,8 @@
      "description": "The socket address to listen for connections on.",
      "required": true,
      "type": "string",
-     "example": "0.0.0.0:80"
+     "example": "0.0.0.0:80",
+     "basic": true
     },
     "auth": {
      "description": "Configuration of the authentication strategy for server mode sinks and sources.",
@@ -2235,13 +2402,15 @@
        "relevant_when": "strategy = \"basic\"",
        "secret": true,
        "type": "string",
-       "example": "${PASSWORD}"
+       "example": "${PASSWORD}",
+       "basic": true
       },
       "source": {
        "description": "The VRL boolean expression.",
        "required": true,
        "relevant_when": "strategy = \"custom\"",
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "strategy": {
        "description": "The authentication strategy to use.",
@@ -2251,16 +2420,19 @@
         "basic": "Basic authentication.",
         "custom": "Custom authentication using VRL code."
        },
-       "example": "basic"
+       "example": "basic",
+       "basic": true
       },
       "username": {
        "description": "The basic authentication username.",
        "required": true,
        "relevant_when": "strategy = \"basic\"",
        "type": "string",
-       "example": "${USERNAME}"
+       "example": "${USERNAME}",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -2278,7 +2450,8 @@
       "type": "string",
       "example": "application"
      },
-     "default": []
+     "default": [],
+     "basic": true
     },
     "tls": {
      "$ref": "tls"
@@ -2308,25 +2481,29 @@
          "description": "The AWS access key ID.",
          "required": true,
          "type": "string",
-         "example": "AKIAIOSFODNN7EXAMPLE"
+         "example": "AKIAIOSFODNN7EXAMPLE",
+         "basic": true
         },
         "assume_role": {
-         "description": "The ARN of an [IAM role][iam_role] to assume.",
+         "description": "The ARN of an IAM role to assume.",
          "required": true,
          "type": "string",
-         "example": "arn:aws:iam::123456789098:role/my_role"
+         "example": "arn:aws:iam::123456789098:role/my_role",
+         "basic": true
         },
         "credentials_file": {
          "description": "Path to the credentials file.",
          "required": true,
          "type": "string",
-         "example": "/my/aws/credentials"
+         "example": "/my/aws/credentials",
+         "basic": true
         },
         "external_id": {
          "description": "The optional unique external ID in conjunction with role to assume.",
          "type": "string",
          "default": null,
-         "example": "randomEXAMPLEidString"
+         "example": "randomEXAMPLEidString",
+         "basic": true
         },
         "imds": {
          "description": "Configuration for authenticating with AWS through IMDS.",
@@ -2362,28 +2539,33 @@
          "description": "The credentials profile to use.",
          "type": "string",
          "default": "default",
-         "example": "develop"
+         "example": "develop",
+         "basic": true
         },
         "region": {
-         "description": "The [AWS region][aws_region] to send STS requests to.",
+         "description": "The AWS region to send STS requests to.",
          "type": "string",
          "default": null,
-         "example": "us-west-2"
+         "example": "us-west-2",
+         "basic": true
         },
         "secret_access_key": {
          "description": "The AWS secret access key.",
          "required": true,
          "secret": true,
          "type": "string",
-         "example": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
+         "example": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+         "basic": true
         },
         "session_name": {
-         "description": "The optional [RoleSessionName][role_session_name] is a unique session identifier for your assumed role.",
+         "description": "The optional RoleSessionName is a unique session identifier for your assumed role.",
          "type": "string",
          "default": null,
-         "example": "vector-indexer-role"
+         "example": "vector-indexer-role",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       },
       "password": {
        "description": "The basic authentication password.",
@@ -2391,13 +2573,15 @@
        "relevant_when": "strategy = \"basic\"",
        "secret": true,
        "type": "string",
-       "example": "${PASSWORD}"
+       "example": "${PASSWORD}",
+       "basic": true
       },
       "service": {
        "description": "The AWS service name to use for signing.",
        "required": true,
        "relevant_when": "strategy = \"aws\"",
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "strategy": {
        "description": "The authentication strategy to use.",
@@ -2408,23 +2592,27 @@
         "basic": "Basic authentication.",
         "bearer": "Bearer authentication."
        },
-       "example": "aws"
+       "example": "aws",
+       "basic": true
       },
       "token": {
        "description": "The bearer authentication token.",
        "required": true,
        "relevant_when": "strategy = \"bearer\"",
        "secret": true,
-       "type": "string"
+       "type": "string",
+       "basic": true
       },
       "user": {
        "description": "The basic authentication username.",
        "required": true,
        "relevant_when": "strategy = \"basic\"",
        "type": "string",
-       "example": "${USERNAME}"
+       "example": "${USERNAME}",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -2433,7 +2621,8 @@
      "description": "The HTTP endpoint to collect events from.",
      "required": true,
      "type": "string",
-     "example": "http://127.0.0.1:9898/logs"
+     "example": "http://127.0.0.1:9898/logs",
+     "basic": true
     },
     "framing": {
      "$ref": "framing"
@@ -2447,7 +2636,8 @@
       "items": {
        "type": "string"
       }
-     }
+     },
+     "basic": true
     },
     "method": {
      "description": "Specifies the method of the HTTP request.",
@@ -2461,7 +2651,8 @@
       "POST": "HTTP POST method.",
       "PUT": "HTTP Put method."
      },
-     "default": "GET"
+     "default": "GET",
+     "basic": true
     },
     "proxy": {
      "$ref": "proxy"
@@ -2478,7 +2669,8 @@
      "description": "The interval between scrapes. Requests are run concurrently so if a scrape takes longer than the interval a new scrape will be started. This can take extra resources, set the timeout to a value lower than the scrape interval to prevent this from happening.",
      "type": "uint",
      "default": 15,
-     "unit": "seconds"
+     "unit": "seconds",
+     "basic": true
     },
     "scrape_timeout_secs": {
      "description": "The timeout for each scrape request.",
@@ -2526,7 +2718,8 @@
     "current_boot_only": {
      "description": "Only include entries that occurred after the current boot of the system.",
      "type": "bool",
-     "default": true
+     "default": true,
+     "basic": true
     },
     "data_dir": {
      "description": "The directory used to persist file checkpoint positions.",
@@ -2535,7 +2728,7 @@
      "example": "/var/lib/vector"
     },
     "emit_cursor": {
-     "description": "Whether to emit the [__CURSOR field][cursor]. See also [sd_journal_get_cursor][get_cursor].",
+     "description": "Whether to emit the __CURSOR field. See also sd_journal_get_cursor.",
      "type": "bool",
      "default": false
     },
@@ -2557,7 +2750,8 @@
       "type": "string",
       "example": "badservice"
      },
-     "default": []
+     "default": [],
+     "basic": true
     },
     "extra_args": {
      "description": "A list of extra command line arguments to pass to `journalctl`.",
@@ -2586,7 +2780,8 @@
       "type": "string",
       "example": "ntpd"
      },
-     "default": []
+     "default": [],
+     "basic": true
     },
     "journal_directory": {
      "description": "The full path of the journal directory.",
@@ -2594,7 +2789,7 @@
      "default": null
     },
     "journal_namespace": {
-     "description": "The [journal namespace][journal-namespace].",
+     "description": "The journal namespace.",
      "type": "string",
      "default": null
     },
@@ -2627,7 +2822,8 @@
      "description": "A comma-separated list of Kafka bootstrap servers.",
      "required": true,
      "type": "string",
-     "example": "10.14.22.123:9092,10.14.23.332:9092"
+     "example": "10.14.22.123:9092,10.14.23.332:9092",
+     "basic": true
     },
     "commit_interval_ms": {
      "description": "The frequency that the consumer offsets are committed (written) to offset storage.",
@@ -2659,7 +2855,8 @@
      "description": "The consumer group name to be used to consume events from Kafka.",
      "required": true,
      "type": "string",
-     "example": "consumer-group-name"
+     "example": "consumer-group-name",
+     "basic": true
     },
     "headers_key": {
      "description": "Overrides the name of the log field used to add the headers to each event.",
@@ -2688,7 +2885,8 @@
       "topic_lag_metric": {
        "description": "Expose topic lag metrics for all topics and partitions. Metric names are `kafka_consumer_lag`.",
        "type": "bool",
-       "default": false
+       "default": false,
+       "basic": true
       }
      }
     },
@@ -2711,28 +2909,33 @@
       "enabled": {
        "description": "Enables SASL authentication.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "mechanism": {
        "description": "The SASL mechanism to use.",
        "type": "string",
        "default": null,
-       "example": "SCRAM-SHA-256"
+       "example": "SCRAM-SHA-256",
+       "basic": true
       },
       "password": {
        "description": "The SASL password.",
        "secret": true,
        "type": "string",
        "default": null,
-       "example": "password"
+       "example": "password",
+       "basic": true
       },
       "username": {
        "description": "The SASL username.",
        "type": "string",
        "default": null,
-       "example": "username"
+       "example": "username",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "session_timeout_ms": {
      "description": "The Kafka session timeout.",
@@ -2749,7 +2952,8 @@
      "unit": "milliseconds"
     },
     "tls": {
-     "$ref": "tls"
+     "$ref": "tls",
+     "basic": true
     },
     "topic_key": {
      "description": "Overrides the name of the log field used to add the topic to each event.",
@@ -2764,7 +2968,8 @@
      "items": {
       "type": "string",
       "example": "^(prefix1|prefix2)-.+"
-     }
+     },
+     "basic": true
     }
    }
   },
@@ -2805,22 +3010,24 @@
      ]
     },
     "extra_field_selector": {
-     "description": "Specifies the [field selector][field_selector] to filter Pods with, to be used in addition to the built-in [Node][node] filter.",
+     "description": "Specifies the field selector to filter Pods with, to be used in addition to the built-in Node filter.",
      "type": "string",
      "default": "",
      "example": "metadata.name!=pod-name-to-exclude"
     },
     "extra_label_selector": {
-     "description": "Specifies the [label selector][label_selector] to filter [Pods][pods] with, to be used in addition to the built-in [exclude][exclude] filter.",
+     "description": "Specifies the label selector to filter Pods with, to be used in addition to the built-in exclude filter.",
      "type": "string",
      "default": "",
-     "example": "my_custom_label!=my_value"
+     "example": "my_custom_label!=my_value",
+     "basic": true
     },
     "extra_namespace_label_selector": {
-     "description": "Specifies the [label selector][label_selector] to filter [Namespaces][namespaces] with, to be used in addition to the built-in [exclude][exclude] filter.",
+     "description": "Specifies the label selector to filter Namespaces with, to be used in addition to the built-in exclude filter.",
      "type": "string",
      "default": "",
-     "example": "my_custom_label!=my_value"
+     "example": "my_custom_label!=my_value",
+     "basic": true
     },
     "fingerprint_lines": {
      "description": "The number of lines to read for generating the checksum.",
@@ -2862,7 +3069,7 @@
      "$ref": "internal_metrics"
     },
     "kube_config_file": {
-     "description": "Optional path to a readable [kubeconfig][kubeconfig] file.",
+     "description": "Optional path to a readable kubeconfig file.",
      "type": "string",
      "default": null,
      "example": "/path/to/.kube/config"
@@ -2887,7 +3094,8 @@
        "description": "Event field for the Namespace's labels.",
        "type": "string",
        "default": ".kubernetes.namespace_labels",
-       "example": ".k8s.ns_labels"
+       "example": ".k8s.ns_labels",
+       "basic": true
       }
      }
     },
@@ -2899,7 +3107,8 @@
        "description": "Event field for the Node's labels.",
        "type": "string",
        "default": ".kubernetes.node_labels",
-       "example": ".k8s.node_labels"
+       "example": ".k8s.node_labels",
+       "basic": true
       }
      }
     },
@@ -2916,79 +3125,92 @@
        "description": "Event field for the Container's ID.",
        "type": "string",
        "default": ".kubernetes.container_id",
-       "example": ".k8s.container_id"
+       "example": ".k8s.container_id",
+       "basic": true
       },
       "container_image": {
        "description": "Event field for the Container's image.",
        "type": "string",
        "default": ".kubernetes.container_image",
-       "example": ".k8s.container_image"
+       "example": ".k8s.container_image",
+       "basic": true
       },
       "container_image_id": {
        "description": "Event field for the Container's image ID.",
        "type": "string",
        "default": ".kubernetes.container_image_id",
-       "example": ".k8s.container_image_id"
+       "example": ".k8s.container_image_id",
+       "basic": true
       },
       "container_name": {
        "description": "Event field for the Container's name.",
        "type": "string",
        "default": ".kubernetes.container_name",
-       "example": ".k8s.container_name"
+       "example": ".k8s.container_name",
+       "basic": true
       },
       "pod_annotations": {
        "description": "Event field for the Pod's annotations.",
        "type": "string",
        "default": ".kubernetes.pod_annotations",
-       "example": ".k8s.pod_annotations"
+       "example": ".k8s.pod_annotations",
+       "basic": true
       },
       "pod_ip": {
        "description": "Event field for the Pod's IPv4 address.",
        "type": "string",
        "default": ".kubernetes.pod_ip",
-       "example": ".k8s.pod_ip"
+       "example": ".k8s.pod_ip",
+       "basic": true
       },
       "pod_ips": {
        "description": "Event field for the Pod's IPv4 and IPv6 addresses.",
        "type": "string",
        "default": ".kubernetes.pod_ips",
-       "example": ".k8s.pod_ips"
+       "example": ".k8s.pod_ips",
+       "basic": true
       },
       "pod_labels": {
        "description": "Event field for the `Pod`'s labels.",
        "type": "string",
        "default": ".kubernetes.pod_labels",
-       "example": ".k8s.pod_labels"
+       "example": ".k8s.pod_labels",
+       "basic": true
       },
       "pod_name": {
        "description": "Event field for the Pod's name.",
        "type": "string",
        "default": ".kubernetes.pod_name",
-       "example": ".k8s.pod_name"
+       "example": ".k8s.pod_name",
+       "basic": true
       },
       "pod_namespace": {
        "description": "Event field for the Pod's namespace.",
        "type": "string",
        "default": ".kubernetes.pod_namespace",
-       "example": ".k8s.pod_ns"
+       "example": ".k8s.pod_ns",
+       "basic": true
       },
       "pod_node_name": {
        "description": "Event field for the Pod's node_name.",
        "type": "string",
        "default": ".kubernetes.pod_node_name",
-       "example": ".k8s.pod_host"
+       "example": ".k8s.pod_host",
+       "basic": true
       },
       "pod_owner": {
        "description": "Event field for the Pod's owner reference.",
        "type": "string",
        "default": ".kubernetes.pod_owner",
-       "example": ".k8s.pod_owner"
+       "example": ".k8s.pod_owner",
+       "basic": true
       },
       "pod_uid": {
        "description": "Event field for the Pod's UID.",
        "type": "string",
        "default": ".kubernetes.pod_uid",
-       "example": ".k8s.pod_uid"
+       "example": ".k8s.pod_uid",
+       "basic": true
       }
      }
     },
@@ -3008,7 +3230,7 @@
      "unit": "seconds"
     },
     "self_node_name": {
-     "description": "The name of the Kubernetes [Node][node] that is running.",
+     "description": "The name of the Kubernetes Node that is running.",
      "type": "string",
      "default": "${VECTOR_SELF_NODE_NAME}"
     },
@@ -3036,7 +3258,8 @@
      "description": "The socket address to listen for connections on, or `systemd{#N}` to use the Nth socket passed by systemd socket activation.",
      "required": true,
      "type": "string",
-     "example": "0.0.0.0:9000"
+     "example": "0.0.0.0:9000",
+     "basic": true
     },
     "connection_limit": {
      "description": "The maximum number of TCP connections that are allowed at any given time.",
@@ -3052,7 +3275,8 @@
        "description": "The time to wait before starting to send TCP keepalive probes on an idle connection.",
        "type": "uint",
        "default": null,
-       "unit": "seconds"
+       "unit": "seconds",
+       "basic": true
       }
      }
     },
@@ -3083,13 +3307,15 @@
         "type": "string",
         "example": "h2"
        },
-       "default": null
+       "default": null,
+       "basic": true
       },
       "ca_file": {
        "description": "Absolute path to an additional CA certificate file.",
        "type": "string",
        "default": null,
-       "example": "/path/to/certificate_authority.crt"
+       "example": "/path/to/certificate_authority.crt",
+       "basic": true
       },
       "client_metadata_key": {
        "description": "Event field for client certificate metadata.",
@@ -3100,41 +3326,48 @@
        "description": "Absolute path to a certificate file used to identify this server.",
        "type": "string",
        "default": null,
-       "example": "/path/to/host_certificate.crt"
+       "example": "/path/to/host_certificate.crt",
+       "basic": true
       },
       "enabled": {
        "description": "Whether or not to require TLS for incoming or outgoing connections.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "key_file": {
        "description": "Absolute path to a private key file used to identify this server.",
        "type": "string",
        "default": null,
-       "example": "/path/to/host_certificate.key"
+       "example": "/path/to/host_certificate.key",
+       "basic": true
       },
       "key_pass": {
        "description": "Passphrase used to unlock the encrypted key file.",
        "secret": true,
        "type": "string",
        "default": null,
-       "example": "${KEY_PASS_ENV_VAR}"
+       "example": "${KEY_PASS_ENV_VAR}",
+       "basic": true
       },
       "server_name": {
        "description": "Server name to use when using Server Name Indication (SNI).",
        "type": "string",
        "default": null,
-       "example": "www.example.com"
+       "example": "www.example.com",
+       "basic": true
       },
       "verify_certificate": {
        "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "verify_hostname": {
        "description": "Enables hostname verification.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       }
      }
     }
@@ -3161,9 +3394,11 @@
          "description": "Path to credentials file.",
          "required": true,
          "type": "string",
-         "example": "/etc/nats/nats.creds"
+         "example": "/etc/nats/nats.creds",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       },
       "nkey": {
        "description": "NKeys configuration.",
@@ -3174,15 +3409,18 @@
         "nkey": {
          "description": "User.",
          "required": true,
-         "type": "string"
+         "type": "string",
+         "basic": true
         },
         "seed": {
          "description": "Seed.",
          "required": true,
          "secret": true,
-         "type": "string"
+         "type": "string",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       },
       "strategy": {
        "description": "The strategy used to authenticate with the NATS server.",
@@ -3194,7 +3432,8 @@
         "token": "Token authentication.",
         "user_password": "Username/password authentication."
        },
-       "example": "credentials_file"
+       "example": "credentials_file",
+       "basic": true
       },
       "token": {
        "description": "Token configuration.",
@@ -3206,9 +3445,11 @@
         "value": {
          "description": "Token.",
          "required": true,
-         "type": "string"
+         "type": "string",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       },
       "user_password": {
        "description": "Username and password configuration.",
@@ -3220,22 +3461,27 @@
          "description": "Password.",
          "required": true,
          "secret": true,
-         "type": "string"
+         "type": "string",
+         "basic": true
         },
         "user": {
          "description": "Username.",
          "required": true,
-         "type": "string"
+         "type": "string",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "connection_name": {
-     "description": "A [name][nats_connection_name] assigned to the NATS connection.",
+     "description": "A name assigned to the NATS connection.",
      "required": true,
      "type": "string",
-     "example": "vector"
+     "example": "vector",
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -3246,13 +3492,15 @@
     "queue": {
      "description": "The NATS queue group to join.",
      "type": "string",
-     "default": null
+     "default": null,
+     "basic": true
     },
     "subject": {
-     "description": "The NATS [subject][nats_subject] to pull messages from.",
+     "description": "The NATS subject to pull messages from.",
      "required": true,
      "type": "string",
-     "example": "foo"
+     "example": "foo",
+     "basic": true
     },
     "subject_key_field": {
      "description": "The `NATS` subject key.",
@@ -3271,7 +3519,52 @@
      "description": "The NATS URL to connect to.",
      "required": true,
      "type": "string",
-     "example": "nats://demo.nats.io"
+     "example": "nats://demo.nats.io",
+     "basic": true
+    }
+   }
+  },
+  "okta": {
+   "title": "Okta",
+   "description": "Vector's `okta` source.",
+   "outputs": [
+    "logs"
+   ],
+   "options": {
+    "domain": {
+     "description": "The Okta subdomain to scrape",
+     "required": true,
+     "type": "string",
+     "example": "foo.okta.com",
+     "basic": true
+    },
+    "scrape_interval_secs": {
+     "description": "The interval between scrapes. Requests are run concurrently so if a scrape takes longer than the interval a new scrape will be started. This can take extra resources, set the timeout to a value lower than the scrape interval to prevent this from happening.",
+     "type": "uint",
+     "default": 15,
+     "unit": "seconds"
+    },
+    "scrape_timeout_secs": {
+     "description": "The timeout for each scrape request.",
+     "type": "float",
+     "default": 5,
+     "unit": "seconds"
+    },
+    "since": {
+     "description": "The time to look back for logs. This is used to determine the start time of the first request (ie, the earliest log to fetch)",
+     "type": "uint",
+     "default": null
+    },
+    "tls": {
+     "$ref": "tls_amqp"
+    },
+    "token": {
+     "description": "API token for authentication",
+     "required": true,
+     "secret": true,
+     "type": "string",
+     "example": "00xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+     "basic": true
     }
    }
   },
@@ -3291,7 +3584,8 @@
        "description": "The socket address to listen for connections on.",
        "required": true,
        "type": "string",
-       "example": "0.0.0.0:4317"
+       "example": "0.0.0.0:4317",
+       "basic": true
       },
       "tls": {
        "description": "Configures the TLS options for incoming/outgoing connections.",
@@ -3304,57 +3598,67 @@
           "type": "string",
           "example": "h2"
          },
-         "default": null
+         "default": null,
+         "basic": true
         },
         "ca_file": {
          "description": "Absolute path to an additional CA certificate file.",
          "type": "string",
          "default": null,
-         "example": "/path/to/certificate_authority.crt"
+         "example": "/path/to/certificate_authority.crt",
+         "basic": true
         },
         "crt_file": {
          "description": "Absolute path to a certificate file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.crt"
+         "example": "/path/to/host_certificate.crt",
+         "basic": true
         },
         "enabled": {
          "description": "Whether or not to require TLS for incoming or outgoing connections.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "key_file": {
          "description": "Absolute path to a private key file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.key"
+         "example": "/path/to/host_certificate.key",
+         "basic": true
         },
         "key_pass": {
          "description": "Passphrase used to unlock the encrypted key file.",
          "secret": true,
          "type": "string",
          "default": null,
-         "example": "${KEY_PASS_ENV_VAR}"
+         "example": "${KEY_PASS_ENV_VAR}",
+         "basic": true
         },
         "server_name": {
          "description": "Server name to use when using Server Name Indication (SNI).",
          "type": "string",
          "default": null,
-         "example": "www.example.com"
+         "example": "www.example.com",
+         "basic": true
         },
         "verify_certificate": {
          "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "verify_hostname": {
          "description": "Enables hostname verification.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         }
        }
       }
-     }
+     },
+     "basic": true
     },
     "http": {
      "description": "Configuration for the `opentelemetry` HTTP server.",
@@ -3365,7 +3669,8 @@
        "description": "The socket address to listen for connections on.",
        "required": true,
        "type": "string",
-       "example": "0.0.0.0:4318"
+       "example": "0.0.0.0:4318",
+       "basic": true
       },
       "headers": {
        "description": "A list of HTTP headers to include in the log event.",
@@ -3405,57 +3710,67 @@
           "type": "string",
           "example": "h2"
          },
-         "default": null
+         "default": null,
+         "basic": true
         },
         "ca_file": {
          "description": "Absolute path to an additional CA certificate file.",
          "type": "string",
          "default": null,
-         "example": "/path/to/certificate_authority.crt"
+         "example": "/path/to/certificate_authority.crt",
+         "basic": true
         },
         "crt_file": {
          "description": "Absolute path to a certificate file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.crt"
+         "example": "/path/to/host_certificate.crt",
+         "basic": true
         },
         "enabled": {
          "description": "Whether or not to require TLS for incoming or outgoing connections.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "key_file": {
          "description": "Absolute path to a private key file used to identify this server.",
          "type": "string",
          "default": null,
-         "example": "/path/to/host_certificate.key"
+         "example": "/path/to/host_certificate.key",
+         "basic": true
         },
         "key_pass": {
          "description": "Passphrase used to unlock the encrypted key file.",
          "secret": true,
          "type": "string",
          "default": null,
-         "example": "${KEY_PASS_ENV_VAR}"
+         "example": "${KEY_PASS_ENV_VAR}",
+         "basic": true
         },
         "server_name": {
          "description": "Server name to use when using Server Name Indication (SNI).",
          "type": "string",
          "default": null,
-         "example": "www.example.com"
+         "example": "www.example.com",
+         "basic": true
         },
         "verify_certificate": {
          "description": "Enables certificate verification. For components that create a server, this requires that the client connections have a valid client certificate. For components that initiate requests, this validates that the upstream has a valid certificate.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         },
         "verify_hostname": {
          "description": "Enables hostname verification.",
          "type": "bool",
-         "default": null
+         "default": null,
+         "basic": true
         }
        }
       }
-     }
+     },
+     "basic": true
     }
    },
    "log_output": "logs"
@@ -3475,7 +3790,8 @@
        "description": "The basic authentication name.",
        "type": "string",
        "default": null,
-       "example": "${PULSAR_NAME}"
+       "example": "${PULSAR_NAME}",
+       "basic": true
       },
       "oauth2": {
        "description": "Options for OAuth2 authentication.",
@@ -3485,42 +3801,50 @@
          "description": "OAuth2 audience.",
          "type": "string",
          "default": null,
-         "example": "${OAUTH2_AUDIENCE}"
+         "example": "${OAUTH2_AUDIENCE}",
+         "basic": true
         },
         "credentials_url": {
          "description": "The url for credentials. The data url is also supported.",
          "required": true,
          "type": "string",
-         "example": "{OAUTH2_CREDENTIALS_URL}"
+         "example": "{OAUTH2_CREDENTIALS_URL}",
+         "basic": true
         },
         "issuer_url": {
          "description": "The issuer url.",
          "required": true,
          "type": "string",
-         "example": "${OAUTH2_ISSUER_URL}"
+         "example": "${OAUTH2_ISSUER_URL}",
+         "basic": true
         },
         "scope": {
          "description": "OAuth2 scope.",
          "type": "string",
          "default": null,
-         "example": "${OAUTH2_SCOPE}"
+         "example": "${OAUTH2_SCOPE}",
+         "basic": true
         }
-       }
+       },
+       "basic": true
       },
       "token": {
        "description": "The basic authentication password.",
        "secret": true,
        "type": "string",
        "default": null,
-       "example": "${PULSAR_TOKEN}"
+       "example": "${PULSAR_TOKEN}",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "endpoint": {
      "description": "Endpoint to which the pulsar client should connect to.",
      "required": true,
      "type": "string",
-     "example": "pulsar://127.0.0.1:6650"
+     "example": "pulsar://127.0.0.1:6650",
+     "basic": true
     },
     "topics": {
      "description": "The Pulsar topic names to read events from.",
@@ -3531,7 +3855,8 @@
      },
      "example": [
       "topic-1234"
-     ]
+     ],
+     "basic": true
     }
    }
   },
@@ -3549,7 +3874,8 @@
       "channel": "The `channel` data type.",
       "list": "The `list` data type."
      },
-     "default": "list"
+     "default": "list",
+     "basic": true
     },
     "decoding": {
      "$ref": "decoding"
@@ -3561,7 +3887,8 @@
      "description": "The Redis key to read messages from.",
      "required": true,
      "type": "string",
-     "example": "vector"
+     "example": "vector",
+     "basic": true
     },
     "list": {
      "description": "Options for the Redis `list` data type.",
@@ -3575,9 +3902,11 @@
         "lpop": "Pop messages from the head of the list.",
         "rpop": "Pop messages from the tail of the list."
        },
-       "example": "lpop"
+       "example": "lpop",
+       "basic": true
       }
-     }
+     },
+     "basic": true
     },
     "redis_key": {
      "description": "Sets the name of the log field to use to add the key to each event.",
@@ -3589,7 +3918,8 @@
      "description": "The Redis URL to connect to.",
      "required": true,
      "type": "string",
-     "example": "redis://127.0.0.1:6379/0"
+     "example": "redis://127.0.0.1:6379/0",
+     "basic": true
     }
    }
   },
@@ -3605,7 +3935,8 @@
      "required": true,
      "relevant_when": "mode = \"tcp\" or mode = \"udp\"",
      "type": "string",
-     "example": "0.0.0.0:9000"
+     "example": "0.0.0.0:9000",
+     "basic": true
     },
     "connection_limit": {
      "description": "The maximum number of TCP connections that are allowed at any given time.",
@@ -3615,7 +3946,8 @@
      "unit": "connections"
     },
     "decoding": {
-     "$ref": "decoding"
+     "$ref": "decoding",
+     "basic": true
     },
     "framing": {
      "$ref": "framing_exec"
@@ -3652,14 +3984,16 @@
       "unix_datagram": "Listen on a Unix domain socket (UDS), in datagram mode.",
       "unix_stream": "Listen on a Unix domain socket (UDS), in stream mode."
      },
-     "example": "tcp"
+     "example": "tcp",
+     "basic": true
     },
     "path": {
      "description": "The Unix socket path.",
      "required": true,
      "relevant_when": "mode = \"unix_datagram\" or mode = \"unix_stream\"",
      "type": "string",
-     "example": "/path/to/socket"
+     "example": "/path/to/socket",
+     "basic": true
     },
     "permit_origin": {
      "description": "List of allowed origin IP networks. IP addresses must be in CIDR notation.",
@@ -3717,12 +4051,14 @@
       "ack_idle_cleanup": {
        "description": "Whether or not to remove channels after idling for `max_idle_time` seconds.",
        "type": "bool",
-       "default": false
+       "default": false,
+       "basic": true
       },
       "enabled": {
        "description": "Enables end-to-end acknowledgements.",
        "type": "bool",
-       "default": null
+       "default": null,
+       "basic": true
       },
       "max_idle_time": {
        "description": "The amount of time, in seconds, a channel is allowed to idle before removal.",
@@ -3749,7 +4085,8 @@
     "address": {
      "description": "The socket address to listen for connections on.",
      "type": "string",
-     "default": "0.0.0.0:8088"
+     "default": "0.0.0.0:8088",
+     "basic": true
     },
     "keepalive": {
      "$ref": "keepalive"
@@ -3770,7 +4107,8 @@
       "type": "string",
       "example": "A94A8FE5CCB19BA61C4C08"
      },
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   },
@@ -3786,7 +4124,8 @@
      "required": true,
      "relevant_when": "mode = \"tcp\" or mode = \"udp\"",
      "type": "string",
-     "example": "0.0.0.0:9000"
+     "example": "0.0.0.0:9000",
+     "basic": true
     },
     "connection_limit": {
      "description": "The maximum number of TCP connections that are allowed at any given time.",
@@ -3817,14 +4156,16 @@
       "udp": "Listen on UDP.",
       "unix": "Listen on UDS (Unix domain socket). This only supports Unix stream sockets."
      },
-     "example": "tcp"
+     "example": "tcp",
+     "basic": true
     },
     "path": {
      "description": "The Unix socket path.",
      "required": true,
      "relevant_when": "mode = \"unix\"",
      "type": "string",
-     "example": "/path/to/socket"
+     "example": "/path/to/socket",
+     "basic": true
     },
     "permit_origin": {
      "description": "List of allowed origin IP networks. IP addresses must be in CIDR notation.",
@@ -3865,7 +4206,8 @@
     "address": {
      "description": "The socket address to listen for connections on.",
      "required": true,
-     "type": "string"
+     "type": "string",
+     "basic": true
     },
     "tls": {
      "$ref": "tls"
@@ -3876,7 +4218,8 @@
      "enum": {
       "2": "Marker value for version two."
      },
-     "default": null
+     "default": null,
+     "basic": true
     }
    }
   }

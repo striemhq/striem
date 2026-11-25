@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import AddSource from "./AddSource";
-import { Catalog, fetchCatalog, sourceTypeLabel } from "./catalog";
+import { Catalog, fetchCatalog, sourceLabel } from "./catalog";
 import { useFeatureFlags } from "@/include/features";
 
 interface SourceConfig {
@@ -10,6 +10,7 @@ interface SourceConfig {
   name: string;
   enabled: boolean;
   sourcetype?: string;
+  product?: string | null;
 }
 
 export default function SourcesTab() {
@@ -144,7 +145,7 @@ export default function SourcesTab() {
                   {/* Header with type and modify/remove button */}
                   <div className="flex-between">
                     <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                      {source.sourcetype ? sourceTypeLabel(source.sourcetype, catalog) : "Unknown Type"}
+                      {source.sourcetype ? sourceLabel(source, catalog) : "Unknown Type"}
                     </div>
                     <button
                       onClick={() => deleteSource(source.id)}

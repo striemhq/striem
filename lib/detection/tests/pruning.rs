@@ -5,8 +5,8 @@
 //!
 //! The test loads three rules. The rules have the same detection but different
 //! logsources. The test evaluates one event whose metadata has
-//! `product: windows`. The Windows rule fires. The rule with no logsource also
-//! fires. The engine prunes the Linux rule, because its product conflicts with
+//! `product: windows`. The Windows rule fires. The rule with no product (only a
+//! category, which the events do not carry) also fires. The engine prunes the Linux rule, because its product conflicts with
 //! the event's product. An event with no logsource in its metadata fails open;
 //! then all three rules fire. The test runs through the real `DetectionHandler`.
 //! Thus it exercises the metadata → logsource → extractor path in the same way
@@ -47,10 +47,14 @@ detection:
     condition: sel
 "#;
 
+// A rule with no product: it conflicts with no event. (rsigma-parser 0.28
+// requires a logsource with at least one of category, product, or service.)
 const NO_LOGSOURCE_RULE: &str = r#"
 title: AnyRule
 id: cccccccc-cccc-cccc-cccc-cccccccccccc
 status: experimental
+logsource:
+    category: process_creation
 detection:
     sel:
         EventID: 1

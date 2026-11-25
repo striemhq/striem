@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::{Logsource, Source, SourceType, logsource_meta};
+use super::{Logsource, Source, SourceType, logsource_meta, products};
 use crate::graph::{Component, Pipeline, RenderCtx, Transform, naming};
 
 /// The Vector component id of the shared HTTP input listener. Vector allows only
@@ -20,11 +20,51 @@ pub struct HttpRoute {
     pub(crate) config: HttpConfig,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct HttpConfig {
     pub(crate) name: Option<String>,
+    #[serde(default)]
     pub(crate) logsource: BTreeMap<String, String>,
+    /// The VRL that maps the events to OCSF. A source for a product with a
+    /// mapping can leave it out; see [`HttpConfig::apply_product`].
+    #[serde(default)]
     pub(crate) vrl: String,
+    /// The [product](products) that the events come from, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) product: Option<String>,
+    /// The product's delivery that this source uses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) delivery: Option<String>,
+}
+
+impl HttpConfig {
+    /// Applies the product that a new source names: its VRL and logsource,
+    /// when the request leaves them empty.
+    pub(crate) fn apply_product(&mut self) -> anyhow::Result<()> {
+        let Some(product_id) = self.product.clone() else {
+            return Ok(());
+        };
+        let (product, delivery) =
+            products::resolve(products::HTTP_TRANSPORT, &product_id, self.delivery.as_deref())?;
+        self.delivery = Some(delivery.id.clone());
+        if self.vrl.trim().is_empty() {
+            self.vrl = product.vrl_for(delivery).unwrap_or_default().to_string();
+        }
+        if self.logsource.is_empty() {
+            self.logsource = product.logsource.clone();
+        }
+        Ok(())
+    }
+}
+
+impl HttpRoute {
+    /// Makes the source. The VRL must not be empty.
+    pub fn new(id: String, config: HttpConfig) -> anyhow::Result<Self> {
+        if config.vrl.trim().is_empty() {
+            anyhow::bail!("the VRL that maps the events to OCSF is required");
+        }
+        Ok(Self { id, config })
+    }
 }
 
 /// The shared `http_server` listener. Some clients, for example GitHub webhooks,
@@ -69,6 +109,19 @@ impl Source for HttpRoute {
 
     fn sourcetype(&self) -> SourceType {
         SourceType::Http
+    }
+
+    fn product(&self) -> Option<String> {
+        self.config.product.clone()
+    }
+
+    fn delivery(&self) -> Option<String> {
+        self.config.delivery.clone()
+    }
+
+    /// The user's VRL.
+    fn normalize(&self, _ctx: &RenderCtx) -> Transform {
+        Transform::remap(self.config.vrl.clone())
     }
 
     fn config(&self) -> &dyn erased_serde::Serialize {
@@ -121,10 +174,9 @@ impl Source for HttpRoute {
         );
 
         // Normalize to OCSF with the VRL that the user gives.
-        pipeline.transforms.insert(
-            ocsf_id,
-            Transform::remap(self.config.vrl.clone()).with_inputs([logsource_id]),
-        );
+        pipeline
+            .transforms
+            .insert(ocsf_id, self.normalize(ctx).with_inputs([logsource_id]));
 
         Ok(pipeline)
     }

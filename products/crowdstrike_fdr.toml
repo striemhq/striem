@@ -1,0 +1,15 @@
+id = "crowdstrike_fdr"
+title = "CrowdStrike Falcon Data Replicator"
+vendor = "CrowdStrike"
+category = "edr"
+aliases = ["crowdstrike", "falcon", "fdr", "cs", "xdr"]
+description = "Raw Falcon endpoint events from Falcon Data Replicator."
+logsource = { product = "crowdstrike" }
+
+[[delivery]]
+id = "fdr"
+title = "FDR (S3 + SQS)"
+transport = "aws_s3"
+description = "CrowdStrike gives you an SQS queue and keys; Vector reads each new file in the FDR bucket from the queue."
+basic = ["sqs.queue_url", "auth", "region"]
+preset = { compression = "auto", "decoding.codec" = "json" }

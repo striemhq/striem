@@ -1,0 +1,31 @@
+id = "sentinelone"
+title = "SentinelOne Singularity"
+vendor = "SentinelOne"
+category = "edr"
+aliases = ["s1", "sentinel one", "singularity", "deep visibility", "cloud funnel", "xdr"]
+description = "Endpoint telemetry, threats and activities from SentinelOne."
+logsource = { product = "sentinelone" }
+
+[[delivery]]
+id = "cloud_funnel"
+title = "Cloud Funnel to S3"
+transport = "aws_s3"
+description = "Cloud Funnel exports to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue."
+basic = ["sqs.queue_url", "auth", "region"]
+preset = { compression = "auto", "decoding.codec" = "json" }
+
+[[delivery]]
+id = "syslog"
+title = "Syslog (CEF)"
+transport = "syslog"
+description = "The management console forwards threats and activities as CEF over syslog."
+basic = ["mode", "address"]
+
+[[delivery]]
+id = "api"
+title = "Management API"
+transport = "http_client"
+description = "Vector polls the management console API (for example /web/api/v2.1/activities) with an API token in the Authorization header."
+basic = ["endpoint", "headers", "scrape_interval_secs"]
+preset = { "decoding.codec" = "json" }
+pre_vrl = ". = .data"

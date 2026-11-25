@@ -1,0 +1,22 @@
+id = "github_audit"
+title = "GitHub Audit Log"
+vendor = "GitHub"
+category = "saas_audit"
+aliases = ["github", "gh", "git", "audit log streaming", "enterprise"]
+description = "Audit events from a GitHub organization or enterprise."
+logsource = { product = "github", service = "audit" }
+vrl = "ocsf-vrl:github/audit/remap.vrl"
+
+[[delivery]]
+id = "http"
+title = "HTTP push"
+transport = "http"
+description = "GitHub sends events to StrIEM's HTTP input; the x-github-* headers are kept for the mapping."
+
+[[delivery]]
+id = "s3_sqs"
+title = "Audit log streaming to S3"
+transport = "aws_s3"
+description = "GitHub streams the audit log to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue."
+basic = ["sqs.queue_url", "auth", "region"]
+preset = { compression = "auto", "decoding.codec" = "json" }

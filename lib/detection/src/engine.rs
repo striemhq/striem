@@ -1,12 +1,13 @@
 //! The detection service's rule engine.
 //!
 //! This module follows rsigma-runtime's `RuntimeEngine` and `LogProcessor`. It
-//! is not those types, because `RuntimeEngine` fixes its logsource extractor to
-//! `FieldLogSourceExtractor`, which reads the logsource from the event body.
-//! StrIEM keeps the logsource in the event metadata. Thus this engine fixes the
-//! extractor to [`VectorLogSourceExtractor`] and evaluates [`LogsourceEvent`]s.
-//! The rsigma-eval engines under it are generic over the extractor, so the
-//! evaluation itself is rsigma's.
+//! is not those types, because `RuntimeEngine` uses rsigma's default
+//! `LogSourceExtractor`, which reads the logsource from the event body. StrIEM
+//! keeps the logsource in the event metadata. Thus this engine uses
+//! [`VectorLogSourceExtractor`], StrIEM's implementation of rsigma's
+//! [`ExtractLogSource`](rsigma_eval::ExtractLogSource) trait, and evaluates
+//! [`LogsourceEvent`]s. The rsigma-eval engines under it are generic over the
+//! extractor, so the evaluation itself is rsigma's.
 //!
 //! - [`RuntimeEngine`] owns one compiled rule set. It is a detection-only
 //!   [`Engine`], or a [`CorrelationEngine`] when the rules have correlations.
@@ -214,9 +215,10 @@ fn load_collection(path: &Path) -> Result<SigmaCollection, String> {
             .map_err(|e| format!("Error loading rule {}: {e}", path.display()))?
     };
 
-    if !collection.errors.is_empty() {
-        warn!("{} parse error(s) while loading rules", collection.errors.len());
-        for err in collection.errors.iter().take(3) {
+    let errors = collection.errors().count();
+    if errors > 0 {
+        warn!("{errors} parse error(s) while loading rules");
+        for err in collection.errors().take(3) {
             warn!("rule parse error: {err}");
         }
     }

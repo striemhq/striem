@@ -1,8 +1,14 @@
 /**
- * The catalog of Vector source types (GET /sources/catalog). It is generated
- * from Vector's docs by scripts/gen_vector_sources.py; see that script for the
- * node format. Shared option groups (tls, decoding, AWS auth, ...) are in
- * `shared`, and options refer to them with `{ "$ref": name }`.
+ * The source catalog (GET /sources/catalog).
+ *
+ * - `sources`: the Vector source types (transports), generated from Vector's
+ *   docs by scripts/gen_vector_sources.py; see that script for the node
+ *   format. Shared option groups (tls, decoding, AWS auth, ...) are in
+ *   `shared`, and options refer to them with `{ "$ref": name }`.
+ * - `products`: the software that logs come from (Okta, AWS CloudTrail, ...),
+ *   generated from products/*.toml by scripts/gen_products.py. Each product
+ *   has one or more deliveries: a transport, plus the options that it fixes
+ *   (`preset`) and the ones to show in basic mode (`basic`).
  */
 
 export interface OptionNode {
@@ -16,6 +22,8 @@ export interface OptionNode {
   example?: unknown;
   unit?: string;
   secret?: boolean;
+  /** Shown in basic mode. Required options are always shown. */
+  basic?: boolean;
   items?: OptionNode;
   options?: Record<string, OptionNode>;
   values?: OptionNode;
@@ -35,11 +43,52 @@ export interface SourceSpec {
   options: Record<string, OptionNode>;
 }
 
+export interface Logsource {
+  vendor?: string;
+  product?: string;
+  service?: string;
+}
+
+/** One way a product can deliver its logs. */
+export interface Delivery {
+  id: string;
+  title: string;
+  /** A catalog source type, or `http` for StrIEM's own HTTP input. */
+  transport: string;
+  description?: string;
+  /** Dotted option paths to show in basic mode, in place of the transport's own. */
+  basic?: string[];
+  /** Fixed option values, by dotted path. They are not shown in the form. */
+  preset?: Record<string, unknown>;
+  /** VRL that runs before the logsource tag, for example to unwrap a batch. */
+  pre_vrl?: string;
+  /** The OCSF mapping for this delivery, when it differs from the product's. */
+  vrl?: string;
+}
+
+/** A piece of software that logs come from. */
+export interface Product {
+  title: string;
+  vendor: string;
+  category: string;
+  aliases: string[];
+  description?: string;
+  logsource: Logsource;
+  /** The OCSF mapping. A product without one needs the user's own. */
+  vrl?: string;
+  deliveries: Delivery[];
+}
+
 export interface Catalog {
   vector_version?: string;
   shared: Record<string, OptionNode>;
   sources: Record<string, SourceSpec>;
+  products: Record<string, Product>;
+  categories: Record<string, string>;
 }
+
+/** StrIEM's own HTTP input, which is not a catalog source. */
+export const HTTP_TRANSPORT = "http";
 
 export type Values = Record<string, unknown>;
 
@@ -59,9 +108,13 @@ export function fetchCatalog(): Promise<Catalog> {
   return cached;
 }
 
-/** Follows a `$ref` to its shared group. */
+/** Follows a `$ref` to its shared group. The referring node's own flags (`basic`) are kept. */
 export function resolve(node: OptionNode, catalog: Catalog): OptionNode {
-  return node.$ref ? catalog.shared[node.$ref] ?? node : node;
+  if (!node.$ref) return node;
+  const group = catalog.shared[node.$ref];
+  if (!group) return node;
+  const { $ref: _ref, ...own } = node;
+  return { ...group, ...own };
 }
 
 /** Tells if a value counts as unset. */
@@ -132,8 +185,145 @@ function cleanValue(node: OptionNode, value: unknown, catalog: Catalog): unknown
   return node.options ? clean(node.options, value as Values, catalog) : value;
 }
 
-/** A label for a source type: the catalog title, a preset name, or the type. */
+/** A label for a source type: the catalog title, or the type. */
 export function sourceTypeLabel(type: string, catalog: Catalog | null): string {
-  const presets: Record<string, string> = { aws_cloudtrail: "AWS CloudTrail", okta: "Okta", http: "HTTP" };
-  return presets[type] ?? catalog?.sources[type]?.title ?? type;
+  if (type === HTTP_TRANSPORT || type === "http_server") return "HTTP";
+  return catalog?.sources[type]?.title ?? type;
+}
+
+/** The label of a saved source: its product's title, else its transport's. */
+export function sourceLabel(
+  source: { sourcetype?: string; product?: string | null },
+  catalog: Catalog | null,
+): string {
+  const product = source.product ? catalog?.products?.[source.product] : undefined;
+  return product?.title ?? sourceTypeLabel(source.sourcetype ?? "", catalog);
+}
+
+/** The OCSF mapping of a product's delivery, if there is one. */
+export function deliveryVrl(product: Product | undefined, delivery: Delivery | undefined): string | undefined {
+  return delivery?.vrl ?? product?.vrl ?? undefined;
+}
+
+/** The starting form state: a product's VRL and logsource, or empty for a bare transport. */
+export function fromDelivery(product?: Product, delivery?: Delivery) {
+  return {
+    name: "",
+    vrl: deliveryVrl(product, delivery) ?? "",
+    logsource: {
+      vendor: product?.logsource.vendor ?? "",
+      product: product?.logsource.product ?? "",
+      service: product?.logsource.service ?? "",
+    },
+    options: {},
+  };
+}
+
+/** Sets a value at a dotted path (`decoding.codec`), making the objects on the way. */
+export function setPath(values: Values, path: string, value: unknown): Values {
+  const [head, ...rest] = path.split(".");
+  if (rest.length === 0) return { ...values, [head]: value };
+  const inner = values[head];
+  const child = inner && typeof inner === "object" && !Array.isArray(inner) ? (inner as Values) : {};
+  return { ...values, [head]: setPath(child, rest.join("."), value) };
+}
+
+/** The options with a delivery's preset applied. The preset wins. */
+export function applyPreset(values: Values, preset: Record<string, unknown> | undefined): Values {
+  return Object.entries(preset ?? {}).reduce((out, [path, value]) => setPath(out, path, value), values);
+}
+
+/**
+ * What the form shows. In basic mode an option is shown if it is required or
+ * basic: from the `basic` list when one is given (a delivery's), else from
+ * the catalog's `basic` flags. Hidden options (a delivery's preset) are never
+ * shown. Lists are dotted paths relative to the current object.
+ */
+export interface View {
+  advanced: boolean;
+  basic?: string[];
+  hidden?: string[];
+}
+
+/** Whether `name` shows in basic mode at this level. */
+export function isBasic(name: string, node: OptionNode, basic: string[] | undefined): boolean {
+  if (node.required) return true;
+  if (!basic) return !!node.basic;
+  return basic.some((p) => p === name || p.startsWith(`${name}.`));
+}
+
+/** The view of the fields inside the option `name`. */
+export function childView(view: View, name: string): View {
+  const under = (list?: string[]) => {
+    const nested = (list ?? []).filter((p) => p.startsWith(`${name}.`)).map((p) => p.slice(name.length + 1));
+    return nested.length ? nested : undefined;
+  };
+  return { advanced: view.advanced, basic: under(view.basic), hidden: under(view.hidden) };
+}
+
+/** One search result: a product, or a bare transport. */
+export type SearchResult =
+  | { kind: "product"; id: string; product: Product }
+  | { kind: "transport"; id: string; title: string; description: string };
+
+function tokens(text: string): string[] {
+  return text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** Search terms: the words, and each two adjacent words joined ("palo alto" -> "paloalto"). */
+function terms(texts: string[]): string[] {
+  const out = new Set<string>();
+  for (const text of texts) {
+    const words = tokens(text);
+    words.forEach((w, i) => {
+      out.add(w);
+      if (i + 1 < words.length) out.add(w + words[i + 1]);
+    });
+    out.add(words.join(""));
+  }
+  return [...out];
+}
+
+/** Every query word is the start of a term, or the whole query (without spaces) is. */
+function matches(query: string, haystack: string[]): boolean {
+  const words = tokens(query);
+  if (words.length === 0) return true;
+  if (words.every((w) => haystack.some((t) => t.startsWith(w)))) return true;
+  const joined = words.join("");
+  return haystack.some((t) => t.startsWith(joined));
+}
+
+/**
+ * Searches the products and the transports. A product matches on its title,
+ * vendor, aliases, category, and the transports it can use ("s3" finds
+ * CloudTrail). Products come first.
+ */
+export function search(catalog: Catalog, query: string): { products: SearchResult[]; transports: SearchResult[] } {
+  const products: SearchResult[] = Object.entries(catalog.products ?? {})
+    .filter(([id, p]) => {
+      const transports = p.deliveries.flatMap((d) => [d.transport, sourceTypeLabel(d.transport, catalog)]);
+      return matches(
+        query,
+        terms([id, p.title, p.vendor, p.category, catalog.categories?.[p.category] ?? "", ...p.aliases, ...transports]),
+      );
+    })
+    .sort(([, a], [, b]) => rank(query, a.title) - rank(query, b.title) || a.title.localeCompare(b.title))
+    .map(([id, product]) => ({ kind: "product", id, product }));
+
+  const all: [string, string, string][] = [
+    [HTTP_TRANSPORT, "HTTP", "Accept JSON pushed over HTTP, for example webhooks."],
+    ...Object.entries(catalog.sources).map(([id, s]) => [id, s.title, s.description] as [string, string, string]),
+  ];
+  const transports: SearchResult[] = all
+    .filter(([id, title]) => matches(query, terms([id, title])))
+    .sort(([, a], [, b]) => rank(query, a) - rank(query, b) || a.localeCompare(b))
+    .map(([id, title, description]) => ({ kind: "transport", id, title, description }));
+
+  return { products, transports };
+}
+
+/** 0 when the title starts with the query, else 1. */
+function rank(query: string, title: string): number {
+  const q = tokens(query).join("");
+  return q && tokens(title).join("").startsWith(q) ? 0 : 1;
 }

@@ -1,0 +1,16 @@
+id = "google_cloud_audit"
+title = "Google Cloud Audit Logs"
+vendor = "Google Cloud"
+category = "cloud_audit"
+aliases = ["gcp", "google cloud", "cloud audit logs", "stackdriver", "cloud logging"]
+description = "Admin Activity, Data Access and other audit logs from Google Cloud."
+logsource = { product = "gcp", service = "gcp.audit" }
+vrl = "ocsf-vrl:google.cloud/audit/remap.vrl"
+
+[[delivery]]
+id = "pubsub"
+title = "Log sink to Pub/Sub"
+transport = "gcp_pubsub"
+description = "A Cloud Logging sink routes audit logs to a Pub/Sub topic; Vector pulls from its subscription."
+basic = ["project", "subscription", "credentials_path"]
+preset = { "decoding.codec" = "json" }

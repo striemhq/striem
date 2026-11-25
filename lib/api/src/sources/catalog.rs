@@ -56,6 +56,26 @@ pub(crate) fn spec(kind: &str) -> Option<&'static SourceSpec> {
     catalog().sources.get(kind)
 }
 
+/// Tells if the dotted `path` (`sqs.queue_url`) names an option of the Vector
+/// source `kind`, through objects and the variants of unions.
+#[cfg(test)]
+pub(crate) fn has_option(kind: &str, path: &str) -> bool {
+    fn walk(options: &Map<String, Value>, path: &str) -> bool {
+        let (name, rest) = path.split_once('.').map_or((path, None), |(n, r)| (n, Some(r)));
+        let Some(node) = options.get(name).map(resolve) else {
+            return false;
+        };
+        let Some(rest) = rest else { return true };
+        if let Some(fields) = options_of(node) {
+            return walk(fields, rest);
+        }
+        node.get("variants")
+            .and_then(Value::as_object)
+            .is_some_and(|variants| variants.values().filter_map(options_of).any(|o| walk(o, rest)))
+    }
+    spec(kind).is_some_and(|spec| walk(&spec.options, path))
+}
+
 /// Follows a `$ref` to its shared group.
 fn resolve(node: &Value) -> &Value {
     match node.get("$ref").and_then(Value::as_str) {
@@ -344,7 +364,7 @@ mod tests {
         let catalog = catalog();
         assert!(catalog.sources.len() >= 25, "{}", catalog.sources.len());
         // StrIEM's own inputs and the metrics-only sources are not in it.
-        for kind in ["okta", "http_server", "host_metrics", "prometheus_scrape"] {
+        for kind in ["http_server", "host_metrics", "prometheus_scrape"] {
             assert!(spec(kind).is_none(), "{kind} should not be in the catalog");
         }
         fn refs(node: &Value, out: &mut Vec<String>) {

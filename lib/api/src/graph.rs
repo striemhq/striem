@@ -8,7 +8,6 @@
 //! become one component. The merge does not need special logic to do this.
 
 use std::collections::BTreeMap;
-use std::fmt::Display;
 
 use anyhow::Result;
 use serde::Serialize;
@@ -26,18 +25,8 @@ pub fn component(body: impl Serialize) -> Result<Component> {
 /// One source or one sink does not own it.
 #[derive(Clone, Default)]
 pub struct RenderCtx {
-    /// The directory with the OCSF remap VRL files. There is one file for each
-    /// source.
-    pub remaps_dir: String,
     /// The bind address for the shared HTTP input listener, if you configure it.
     pub http_address: Option<String>,
-}
-
-impl RenderCtx {
-    /// Gives the path to the OCSF remap VRL file for a source type.
-    pub fn remap_file(&self, sourcetype: impl Display) -> String {
-        format!("{}/{}/remap.vrl", self.remaps_dir, sourcetype)
-    }
 }
 
 /// One named route of an `exclusive_route` transform. The transform compares

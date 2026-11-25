@@ -1,8 +1,7 @@
-mod aws_cloudtrail;
 pub(crate) mod catalog;
 mod generic;
 pub mod http;
-mod okta;
+pub(crate) mod products;
 use std::collections::BTreeMap;
 use std::fmt::Display;
 
@@ -19,9 +18,7 @@ use crate::graph::{Component, Pipeline, RenderCtx, Transform, component, naming}
 /// Vector source type in the [catalog] is [`SourceType::Vector`].
 #[derive(Clone, PartialEq, Debug)]
 pub enum SourceType {
-    AwsCloudtrail,
     Http,
-    Okta,
     /// A Vector source type from the catalog, for example `kafka`.
     Vector(String),
 }
@@ -30,9 +27,7 @@ impl SourceType {
     /// The name in the API (`/api/1/sources/{type}`).
     fn api_name(&self) -> &str {
         match self {
-            SourceType::AwsCloudtrail => "aws_cloudtrail",
             SourceType::Http => "http",
-            SourceType::Okta => "okta",
             SourceType::Vector(kind) => kind,
         }
     }
@@ -48,9 +43,7 @@ impl<'de> Deserialize<'de> for SourceType {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
         Ok(match name.as_str() {
-            "aws_cloudtrail" => SourceType::AwsCloudtrail,
             "http" => SourceType::Http,
-            "okta" => SourceType::Okta,
             kind if catalog::spec(kind).is_some() => SourceType::Vector(name),
             _ => {
                 return Err(serde::de::Error::custom(format!("unknown source type '{name}'")));
@@ -59,23 +52,14 @@ impl<'de> Deserialize<'de> for SourceType {
     }
 }
 
-/// The name in the Vector component ids, the saved store, and the remap path.
+/// The name in the saved store, and by default in the Vector component ids.
 impl Display for SourceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            SourceType::AwsCloudtrail => write!(f, "aws_cloudtrail"),
             SourceType::Http => write!(f, "http_server"),
-            SourceType::Okta => write!(f, "okta"),
             SourceType::Vector(kind) => write!(f, "{kind}"),
         }
     }
-}
-
-#[derive(Serialize, Clone, Default)]
-#[serde(tag = "codec", rename_all = "snake_case")]
-pub enum Decoding {
-    #[default]
-    Json,
 }
 
 /// The Sigma logsource taxonomy of a source. The service puts it into the event
@@ -117,6 +101,23 @@ pub trait Source: Send + Sync {
     /// The Vector source type.
     fn sourcetype(&self) -> SourceType;
 
+    /// The type name in the Vector component ids (`source-<name>_<id>`). By
+    /// default it is the source type.
+    fn component_type(&self) -> String {
+        self.sourcetype().to_string()
+    }
+
+    /// The [product](products) that the events come from, if the source is
+    /// for one.
+    fn product(&self) -> Option<String> {
+        None
+    }
+
+    /// The product's delivery that the source uses.
+    fn delivery(&self) -> Option<String> {
+        None
+    }
+
     /// A clear name.
     fn name(&self) -> String {
         self.sourcetype().to_string()
@@ -147,11 +148,9 @@ pub trait Source: Send + Sync {
         component(self.config())
     }
 
-    /// The transform that normalizes the tagged events to OCSF. By default it
-    /// is the OCSF remap file for the source type.
-    fn normalize(&self, ctx: &RenderCtx) -> Transform {
-        Transform::remap_file(ctx.remap_file(self.sourcetype()))
-    }
+    /// The transform that normalizes the tagged events to OCSF: the source's
+    /// own VRL.
+    fn normalize(&self, ctx: &RenderCtx) -> Transform;
 
     /// An optional preprocessing transform. It comes between the raw source and
     /// the logsource-tag step. The standard pipeline connects its input to the
@@ -163,7 +162,7 @@ pub trait Source: Send + Sync {
     /// The node where downstream consumers read this source's normalized OCSF
     /// events: `ocsf-<type>_<id>`.
     fn output(&self) -> String {
-        naming::ocsf(self.sourcetype(), &self.id())
+        naming::ocsf(self.component_type(), &self.id())
     }
 
     /// The Vector components that this source adds to the graph.
@@ -184,7 +183,7 @@ fn standard_pipeline<S: Source + ?Sized>(
     src: &S,
     ctx: &RenderCtx,
 ) -> anyhow::Result<Pipeline> {
-    let sourcetype = src.sourcetype();
+    let sourcetype = src.component_type();
     let id = src.id();
 
     let source_id = naming::source(&sourcetype, &id);
@@ -232,15 +231,10 @@ impl TryInto<Box<dyn Source>> for ExistingSource {
     type Error = anyhow::Error;
     fn try_into(self) -> Result<Box<dyn Source>, Self::Error> {
         let (sourcetype, id, config) = self;
-        match sourcetype.as_str() {
-            "aws_cloudtrail" => Ok(Box::new(aws_cloudtrail::AwsCloudtrail {
-                id,
-                config: serde_json::from_value(config).map_err(|e| anyhow::anyhow!(e))?,
-            })),
-            "okta" => Ok(Box::new(okta::Okta {
-                id,
-                config: serde_json::from_value(config).map_err(|e| anyhow::anyhow!(e))?,
-            })),
+        // A source type from before products (the old Okta and CloudTrail
+        // sources) rebuilds as its product's catalog source.
+        let (kind, config) = generic::migrate(&sourcetype, config.clone()).unwrap_or((sourcetype, config));
+        match kind.as_str() {
             "http" | "http_server" => Ok(Box::new(http::HttpRoute {
                 id,
                 config: serde_json::from_value(config).map_err(|e| anyhow::anyhow!(e))?,
@@ -253,7 +247,7 @@ impl TryInto<Box<dyn Source>> for ExistingSource {
                 id,
                 serde_json::from_value(config)?,
             )?)),
-            _ => Err(anyhow::anyhow!("Unsupported source type: {}", sourcetype))?,
+            _ => Err(anyhow::anyhow!("Unsupported source type: {}", kind))?,
         }
     }
 }
@@ -269,6 +263,8 @@ async fn list_sources(State(state): State<ApiState>) -> axum::Json<Vec<serde_jso
                     "id": source.id(),
                     "sourcetype": source.sourcetype(),
                     "name": source.name(),
+                    "product": source.product(),
+                    "delivery": source.delivery(),
                 })
             })
             .collect(),
@@ -299,6 +295,8 @@ async fn get_source(
         "id": source.id(),
         "sourcetype": source.sourcetype(),
         "name": source.name(),
+        "product": source.product(),
+        "delivery": source.delivery(),
         "config": config,
     })))
 }
@@ -336,29 +334,18 @@ async fn add_source(
 ) -> Result<axum::Json<Value>, (axum::http::StatusCode, String)> {
     let id = uuid::Uuid::now_v7().to_string();
 
+    let bad_request = |e: anyhow::Error| (axum::http::StatusCode::BAD_REQUEST, e.to_string());
     let source: Box<dyn Source> = match sourcetype {
-        SourceType::AwsCloudtrail => {
-            let cfg = serde_json::from_value(config)
-                .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
-            Box::new(aws_cloudtrail::AwsCloudtrail { id, config: cfg })
-        }
-        SourceType::Okta => {
-            let cfg = serde_json::from_value(config)
-                .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
-            Box::new(okta::Okta { id, config: cfg })
-        }
         SourceType::Http => {
-            let cfg = serde_json::from_value(config)
-                .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
-            Box::new(http::HttpRoute { id, config: cfg })
+            let mut cfg: http::HttpConfig = serde_json::from_value(config).map_err(|e| bad_request(e.into()))?;
+            cfg.apply_product().map_err(bad_request)?;
+            Box::new(http::HttpRoute::new(id, cfg).map_err(bad_request)?)
         }
         SourceType::Vector(kind) => {
-            let cfg = serde_json::from_value(config)
-                .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?;
-            Box::new(
-                generic::GenericSource::new(kind, id, cfg)
-                    .map_err(|e| (axum::http::StatusCode::BAD_REQUEST, e.to_string()))?,
-            )
+            let mut cfg: generic::GenericConfig =
+                serde_json::from_value(config).map_err(|e| bad_request(e.into()))?;
+            generic::apply_product(&kind, &mut cfg).map_err(bad_request)?;
+            Box::new(generic::GenericSource::new(kind, id, cfg).map_err(bad_request)?)
         }
     };
 
@@ -390,11 +377,20 @@ async fn add_source(
     })))
 }
 
-/// The catalog of Vector source types that the UI can configure.
+/// The catalog of Vector source types that the UI can configure, with the
+/// [products] (`products`, `categories`).
 async fn get_catalog() -> impl axum::response::IntoResponse {
+    static BODY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let body = BODY.get_or_init(|| {
+        let mut catalog: Value = serde_json::from_str(catalog::catalog_json()).unwrap_or_default();
+        let products = products::json();
+        catalog["products"] = products["products"].clone();
+        catalog["categories"] = products["categories"].clone();
+        catalog.to_string()
+    });
     (
         [(axum::http::header::CONTENT_TYPE, "application/json")],
-        catalog::catalog_json(),
+        body.as_str(),
     )
 }
 
@@ -423,11 +419,11 @@ fn http_pipeline_terminates_at_ocsf_node() {
                 ("product".to_string(), "test_product".to_string()),
             ]),
             vrl: "some vrl".to_string(),
+            ..Default::default()
         },
     }) as Box<dyn Source>;
 
     let ctx = RenderCtx {
-        remaps_dir: "/remaps".to_string(),
         http_address: Some("0.0.0.0:8080".to_string()),
         ..Default::default()
     };
@@ -447,15 +443,20 @@ fn merged_graph_dedupes_http_listener_and_serializes() {
     use crate::sources::http::{HttpConfig, HttpRoute};
 
     let ctx = RenderCtx {
-        remaps_dir: "/remaps".to_string(),
         http_address: Some("0.0.0.0:8080".to_string()),
         ..Default::default()
     };
 
+    // A CloudTrail source as the API saves it now: an aws_s3 source for the
+    // CloudTrail product.
     let aws: Box<dyn Source> = (
-        "aws_cloudtrail".to_string(),
+        "aws_s3".to_string(),
         "aws1".to_string(),
-        json!({ "sqs": { "queue_url": "https://sqs.example/q" } }),
+        json!({
+            "product": "aws_cloudtrail", "delivery": "s3_sqs", "preprocess": ". = .Records",
+            "vrl": ".class_uid = 6003",
+            "options": { "sqs": { "queue_url": "https://sqs.example/q" }, "compression": "auto" }
+        }),
     )
         .try_into()
         .unwrap();
@@ -473,21 +474,31 @@ fn merged_graph_dedupes_http_listener_and_serializes() {
                 name: None,
                 logsource: BTreeMap::new(),
                 vrl: ". = .".to_string(),
+                ..Default::default()
             },
         }) as Box<dyn Source>
     };
 
     let mut cfg = VectorConfig::default();
+    // A saved Okta source from before products. It rebuilds as a generic
+    // source with the product's VRL, under the same component ids.
     for source in [aws, okta, http("gh"), http("ci")] {
         cfg.merge(source.pipeline(&ctx).unwrap());
     }
 
     // There are two HTTP sources, but only one shared listener.
     assert!(cfg.sources.contains_key(http::HTTP_LISTENER));
+    // Its components are named for the product, and the mapping is inline.
     assert!(cfg.sources.contains_key("source-aws_cloudtrail_aws1"));
+    assert!(cfg.transforms.contains_key("pre-aws_cloudtrail_aws1"));
+    let ct_ocsf = toml::to_string(&cfg.transforms["ocsf-aws_cloudtrail_aws1"]).unwrap();
+    assert!(!ct_ocsf.contains("remap.vrl"), "{ct_ocsf}");
     assert!(cfg.transforms.contains_key("ocsf-http_server_gh"));
     assert!(cfg.transforms.contains_key("ocsf-http_server_ci"));
-    assert!(cfg.transforms.contains_key("ocsf-okta_okta1"));
+    let okta_ocsf = toml::to_string(&cfg.transforms["ocsf-okta_okta1"]).unwrap();
+    assert!(okta_ocsf.contains("Okta System Log"), "{okta_ocsf}");
+    let okta_source = toml::to_string(&cfg.sources["source-okta_okta1"]).unwrap();
+    assert!(okta_source.contains("domain = \"acme.okta.com\""), "{okta_source}");
 
     // The full document goes to TOML and back with no change.
     let rendered = toml::to_string(&cfg).unwrap();

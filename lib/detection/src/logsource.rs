@@ -5,7 +5,7 @@
 //! reads the logsource back out of that join, for rsigma's conflict-based
 //! `logsource_compatible` pruning.
 
-use rsigma_eval::LogSourceExtractor;
+use rsigma_eval::ExtractLogSource;
 use rsigma_parser::LogSource;
 
 use crate::event::LogSourceEvent;
@@ -86,7 +86,7 @@ impl VectorLogSourceExtractor {
     }
 }
 
-impl<'a> LogSourceExtractor<LogSourceEvent<'a>> for VectorLogSourceExtractor {
+impl<'a> ExtractLogSource<LogSourceEvent<'a>> for VectorLogSourceExtractor {
     fn extract(&self, event: &LogSourceEvent<'a>) -> LogSource {
         let mut logsource = LogSource {
             product: Self::dimension(event, &self.product_key, self.defaults.product.as_ref()),

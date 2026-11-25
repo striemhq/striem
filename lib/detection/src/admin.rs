@@ -173,6 +173,13 @@ impl SigmaCollection for CollectionAdmin {
         let id = spawn_blocking(move || -> Result<String, Status> {
             let collection = parse_sigma_yaml(&yaml)
                 .map_err(|e| Status::invalid_argument(format!("invalid rule: {e}")))?;
+            // The parser reports a rule it cannot build (for example a
+            // condition that names a missing selection) as an error, and
+            // leaves it out of `rules`.
+            let errors: Vec<String> = collection.errors().map(|d| d.message.clone()).collect();
+            if !errors.is_empty() {
+                return Err(Status::invalid_argument(format!("invalid rule: {}", errors.join("; "))));
+            }
             let rule = collection
                 .rules
                 .into_iter()
@@ -373,13 +380,14 @@ mod tests {
     async fn a_rule_that_does_not_load_is_not_left_on_disk() {
         let dir = tempfile::tempdir().unwrap();
         let (admin, processor) = admin(dir.path());
-        // It parses, but the condition names a selection that does not exist,
-        // so the engine cannot compile it.
+        // The condition names a selection that does not exist. The parser
+        // rejects it, so it is never written or loaded.
         let bad = rule_yaml(ID).replace("condition: sel", "condition: missing");
 
         let err = create(&admin, bad).await.unwrap_err();
         assert_eq!(err.code(), tonic::Code::InvalidArgument);
-        assert!(err.message().starts_with("rule does not load"), "{}", err.message());
+        assert!(err.message().starts_with("invalid rule:"), "{}", err.message());
+        assert!(err.message().contains("missing"), "{}", err.message());
         let path = dir.path().join(format!("{ID}.yaml"));
         assert!(!path.exists() && !backup_path(&path).exists());
         assert_eq!(processor.stats().detection_rules, 0);

@@ -5,7 +5,7 @@
 //! **logsource** are apart. The body is in `Event.data`. The logsource is in
 //! `Event.metadata["logsource"]`. rsigma is different. It gets the logsource
 //! from the *fields of the event that it evaluates*, with a
-//! [`LogSourceExtractor`](rsigma_eval::LogSourceExtractor). That extractor is
+//! [`ExtractLogSource`](rsigma_eval::ExtractLogSource) extractor. That extractor is
 //! the only way to rsigma's conflict-based (`logsource_compatible`) pruning. The
 //! plain `Event::data` does not carry `product`, `service`, and the others.
 //!

@@ -1,0 +1,357 @@
+{
+ "generated_by": "scripts/gen_products.py",
+ "ocsf_vrl": "015d209-dirty",
+ "categories": {
+  "identity": "Identity",
+  "cloud_audit": "Cloud audit",
+  "saas_audit": "SaaS audit",
+  "edr": "Endpoint (EDR)",
+  "firewall": "Firewall",
+  "cspm": "Cloud security posture"
+ },
+ "skipped_vrl": {},
+ "products": {
+  "aws_cloudtrail": {
+   "title": "AWS CloudTrail",
+   "vendor": "Amazon Web Services",
+   "category": "cloud_audit",
+   "aliases": [
+    "cloudtrail",
+    "aws audit",
+    "aws api",
+    "amazon"
+   ],
+   "description": "AWS API activity from a CloudTrail trail.",
+   "logsource": {
+    "product": "aws",
+    "service": "cloudtrail"
+   },
+   "deliveries": [
+    {
+     "id": "s3_sqs",
+     "title": "S3 bucket + SQS notifications",
+     "transport": "aws_s3",
+     "description": "The trail writes to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue.",
+     "pre_vrl": ". = .Records",
+     "basic": [
+      "sqs.queue_url",
+      "auth",
+      "region"
+     ],
+     "preset": {
+      "compression": "auto",
+      "decoding.codec": "json"
+     }
+    },
+    {
+     "id": "eventbridge_sqs",
+     "title": "EventBridge rule to SQS",
+     "transport": "aws_sqs",
+     "description": "An EventBridge rule sends CloudTrail events to an SQS queue; Vector reads the queue.",
+     "pre_vrl": ". = .detail",
+     "basic": [
+      "queue_url",
+      "auth",
+      "region"
+     ],
+     "preset": {
+      "decoding.codec": "json"
+     }
+    }
+   ],
+   "vrl": "ocsf = {\"metadata\": {\"version\": \"1.6.0\",\n                     \"product\": {\"vendor_name\": \"AWS\",\n                                 \"name\": \"CloudTrail\"},\n                     \"profiles\": [\"cloud\", \"datetime\"]},\n        \"category_uid\": 6,\n        \"category_name\": \"Application Activity\",\n        \"class_uid\": 6003,\n        \"class_name\": \"API Activity\",\n        \"severity_id\": 1,\n        \"severity\": \"Informational\",\n        \"resources\": [],\n        \"observables\": [],\n        \"raw_data\": encode_json(.)}\n\nocsf.time_dt = del(.eventTime)\nts = parse_timestamp(ocsf.time_dt, format: \"%+\") ?? now()\nocsf.time = to_unix_timestamp(ts)\n\nocsf.metadata.uid = del(.eventID)\nocsf.metadata.product.feature = {\"name\": del(.eventCategory)}\nocsf.metadata.product.version = del(.eventVersion)\nocsf.metadata.event_code = del(.eventType)\n\nocsf.cloud = {\"provider\": \"AWS\",\n              \"region\": del(.awsRegion)}\n\neventName = del(.eventName) || \"unknown\"\nocsf.api = {\"operation\": string(eventName) ?? \"unknown\"}\n\nif (del(.readOnly) == true || starts_with(ocsf.api.operation, \"Describe\") || starts_with(ocsf.api.operation, \"List\")) {\n  ocsf.activity_id = 3\n  ocsf.activity_name = \"Read\"\n  ocsf.type_name = \"API Activity: Read\"\n} else if (ocsf.api.operation == \"RunInstances\" || starts_with(ocsf.api.operation, \"Create\"))  {\n  ocsf.activity_id = 1\n  ocsf.activity_name = \"Create\"\n  ocsf.type_name = \"API Activity: Create\"\n} else {\n  ocsf.activity_id = 99\n  ocsf.activity_name = ocsf.api.operation\n  ocsf.type_name = \"API Activity: Other\"\n}\n\nocsf.type_uid = ocsf.class_uid * 100 + ocsf.activity_id\n\nocsf.api.service = {\"name\": string(del(.eventSource)) ?? \"unknown\"}\n\nocsf.api.request = {\"uid\": del(.requestID),\n                    \"data\": del(.requestParameters)}\n\nocsf.actor = {\"user\": {\"account\": {\"uid\": del(.userIdentity.accountId)},\n                       \"type\": del(.userIdentity.type),\n                       \"uid\": del(.userIdentity.arn),\n                       \"uid_alt\": del(.userIdentity.principalId),\n                       \"programmatic_credentials\": [{\"type\": \"Access Key ID\", \"uid\": del(.userIdentity.accessKeyId)}],\n                       \"name\": del(.userIdentity.userName)},\n              \"session\": {\"issuer\": del(.userIdentity.sessionContext.sessionIssuer.arn),\n                          \"created_time_dt\": del(.userIdentity.sessionContext.attributes.creationDate)}}\n\nif (!is_null(ocsf.actor.user.uid_alt) && contains(string!(ocsf.actor.user.uid_alt), \"@\")) {\n    ocsf.actor.user.email_addr = split(string!(ocsf.actor.user.uid_alt), \":\")[-1]\n} else if (!is_null(ocsf.actor.user.name) && contains(string!(ocsf.actor.user.name), \"@\")) {\n    ocsf.actor.user.email_addr = split(string!(ocsf.actor.user.name), \":\")[-1]\n}\n\nif ((ocsf.actor.user.type == \"AssumedRole\") && (is_null(ocsf.actor.user.email_addr))) {\n  ocsf.actor.user.type = \"System\"\n  ocsf.actor.user.type_id = 3\n}\n\nif (!is_null(ocsf.actor.user.email_addr)) {\n  email = {\"name\": \"actor.user.email_addr\",\n           \"type\": \"Email Address\",\n           \"type_id\": 5,\n           \"value\": ocsf.actor.user.email_addr}\n  ocsf.observables = push(ocsf.observables, email)\n} else {\n  username = {\"name\": \"actor.user.uid\",\n              \"type\": \"User Name\",\n              \"type_id\": 4,\n              \"value\": ocsf.actor.user.uid}\n  ocsf.observables = push(ocsf.observables, username)\n}\n\nts, _ = parse_timestamp(ocsf.actor.session.created_time_dt, format: \"%+\")\nif (!is_null(ts)) {\n  ocsf.actor.session.created_time = to_unix_timestamp(ts)\n}\n\nif (.userIdentity.sessionContext.attributes.mfaAuthenticated) != null {\n  ocsf.actor.session.is_mfa = to_bool(del(.userIdentity.sessionContext.attributes.mfaAuthenticated)) ?? false\n}\n\nif (is_ipv4!(.sourceIPAddress) || is_ipv6!(.sourceIPAddress)) {\n  ocsf.src_endpoint = {\"ip\": del(.sourceIPAddress)}\n  src = {\"name\": \"src_endpoint.ip\",\n         \"type\": \"IP Address\",\n         \"type_id\": 2,\n         \"value\": ocsf.src_endpoint.ip}\n  ocsf.observables = push(ocsf.observables, src)\n} else {\n  ocsf.src_endpoint = {\"domain\": del(.sourceIPAddress)}\n}\n\nresources = del(.resources)\nif (is_array(resources)) {\n  for_each(array!(resources)) -> |i, v| {\n    rsc = {\"uid\": v.ARN,\n           \"type\": v.type,\n           \"namespace\": ocsf.api.service.name,\n           \"owner\":{\"account\": { \"uid\": v.accountId}}}\n    ocsf.resources = push(ocsf.resources, rsc)\n    observable = {\"name\": \"resources[\" + to_string(i) + \"]\",\n                  \"type\": \"Resource UID\",\n                  \"type_id\": 10,\n                  \"value\": v.ARN}\n    ocsf.observables = push(ocsf.observables, observable)\n  }\n}\n\nif (ocsf.activity_id == 1) {\n  tgt = slice(ocsf.api.operation, 6) ?? \"\"\n  tgtarn = downcase(tgt) + \"arn\"\n  rk = keys(.responseElements) ?? []\n  rv, _ = get(.responseElements, rk)\n  rv = object(rv) ?? object({})\n  for_each(rv) -> |k, v| {\n    dk = downcase(k)\n    if (dk == tgtarn) {\n      rsc = {\"uid\": v,\n             \"namespace\": ocsf.api.service.name,\n             \"type\": slice(k, 0, -3) ?? tgt}\n      ocsf.resources = push(ocsf.resources, rsc)\n    } else if (dk == \"arn\") {\n      rsc = {\"uid\": v,\n             \"namespace\": ocsf.api.service.name,\n             \"type\": tgt}\n      ocsf.resources = push(ocsf.resources, rsc)\n    }\n  }\n}\n\nocsf.http_request = {\"user_agent\": del(.userAgent)}\n\nocsf.unmapped = compact!(., string: true, array: true, null: true, nullish: true)\n\n. = compact(ocsf, string: true, array: true, null: true, nullish: true)\n"
+  },
+  "crowdstrike_fdr": {
+   "title": "CrowdStrike Falcon Data Replicator",
+   "vendor": "CrowdStrike",
+   "category": "edr",
+   "aliases": [
+    "crowdstrike",
+    "falcon",
+    "fdr",
+    "cs",
+    "xdr"
+   ],
+   "description": "Raw Falcon endpoint events from Falcon Data Replicator.",
+   "logsource": {
+    "product": "crowdstrike"
+   },
+   "deliveries": [
+    {
+     "id": "fdr",
+     "title": "FDR (S3 + SQS)",
+     "transport": "aws_s3",
+     "description": "CrowdStrike gives you an SQS queue and keys; Vector reads each new file in the FDR bucket from the queue.",
+     "basic": [
+      "sqs.queue_url",
+      "auth",
+      "region"
+     ],
+     "preset": {
+      "compression": "auto",
+      "decoding.codec": "json"
+     }
+    }
+   ]
+  },
+  "github_audit": {
+   "title": "GitHub Audit Log",
+   "vendor": "GitHub",
+   "category": "saas_audit",
+   "aliases": [
+    "github",
+    "gh",
+    "git",
+    "audit log streaming",
+    "enterprise"
+   ],
+   "description": "Audit events from a GitHub organization or enterprise.",
+   "logsource": {
+    "product": "github",
+    "service": "audit"
+   },
+   "deliveries": [
+    {
+     "id": "http",
+     "title": "HTTP push",
+     "transport": "http",
+     "description": "GitHub sends events to StrIEM's HTTP input; the x-github-* headers are kept for the mapping."
+    },
+    {
+     "id": "s3_sqs",
+     "title": "Audit log streaming to S3",
+     "transport": "aws_s3",
+     "description": "GitHub streams the audit log to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue.",
+     "basic": [
+      "sqs.queue_url",
+      "auth",
+      "region"
+     ],
+     "preset": {
+      "compression": "auto",
+      "decoding.codec": "json"
+     }
+    }
+   ],
+   "vrl": "# NOTE:\n#  Github webhooks store meaningful information\n#  in the x-github-* headers\n#\n#  This remap assumes data from a Vector `http_server` source,\n#  with the `headers` option including `x-github-*` (or\n#  any other matching wildcard)\n#\n#  If this is not the case, you'll need to coerce the relevant\n#  headers in to %http_server.headers (eg, Event.metadata_full)\n#\n#  Github Enterprise Audit Log streaming does not, the event type\n#  is stored in the 'action' field\n#\n#  This transform attempts to handle both types of event\n\nxgithubevent = %http_server.headers.\"x-github-event\"\n\nocsf = {\"metadata\": {\"version\": \"1.6.0\",\n                     \"product\": {\"vendor_name\":\"Github\",\n                                 \"name\": \"audit\"},\n                     \"profiles\": [\"cloud\",\"datetime\"]},\n        \"category_uid\": 6,\n        \"category_name\": \"Application Activity\",\n        \"class_uid\": 6003,\n        \"class_name\": \"API Activity\",\n        \"severity_id\": 1,\n        \"severity\": \"Informational\"}\n\nocsf.metadata.uid = del(._document_id)\nocsf.metadata.logged_time = del(.created_at)\n\nocsf.time = del(.\"@timestamp\") || to_unix_timestamp(now())\n\nop = del(.operation_type) || xgithubevent\noperation_type, _ = to_string(op)\n\nif operation_type == \"create\" {\n  ocsf.activity_id = 1\n  ocsf.activity_name = \"Create\"\n} else if (operation_type == \"access\" || .action == \"git.clone\" || .action == \"git.fetch\") {\n  ocsf.activity_id = 2\n  ocsf.activity_name = \"Read\"\n} else if operation_type == \"modify\" {\n  ocsf.activity_id = 3\n  ocsf.activity_name = \"Update\"\n} else if operation_type == \"remove\" {\n  ocsf.activity_id = 3\n  ocsf.activity_name = \"Delete\"\n} else if (is_nullish(operation_type) && is_null(.action))  {\n  ocsf.activity_id = 0\n  ocsf.activity_name = \"Unknown\"\n} else {\n  ocsf.activity_id = 99\n  if !is_nullish(operation_type) {\n    if (!is_null(.action) && is_string(.action)) {\n      ocsf.activity_name = operation_type + \".\" + to_string!(.action)\n    } else {\n      ocsf.activity_name = operation_type\n    }\n  } else {\n    ocsf.activity_name = .action || \"Other\"\n  }\n}\n\nocsf.type_uid = ocsf.class_uid * 100 + ocsf.activity_id\nif (ocsf.activity_id == 99) {\n    ocsf.type_name = \"API Activity: Other\"\n} else {\n    ocsf.type_name = ocsf.class_name + \": \" + (string(ocsf.activity_name) ?? \"Other\")\n}\n\nocsf.api = {\"operation\": del(.action) || ocsf.activity_name,\n             \"service\": {\"name\": del(.repository.full_name) || del(.repository)},\n             \"group\": {\"name\": xgithubevent}}\n\n\npublic = to_bool(del(.repository_public)) ?? false\nif (public) {\n    ocsf.api.service.labels = [\"public\"]\n}\n\nocsf.cloud = {\"provider\": \"Github\",\n              \"account\": {\"uid\": to_string(del(.business_id)) ?? null,\n                          \"name\": del(.business)},\n              \"org\": {\"name\": del(.org),\n                      \"uid\": to_string(del(.org_id)) ?? null}}\n\nis_bot = to_bool(del(.actor_is_bot)) ?? false\n\nif (is_bot) {\n  ocsf.actor = {\"user\": {\"type\": \"System\", \"type_id\": 3}}\n} else {\n  ocsf.actor = {\"user\": {\"type\": \"github\", \"type_id\": 99}}\n}\n\nuid_alt = del(.actor_id) || del(.sender.id)\n\nocsf.actor.user.uid_alt, _ = to_string(uid_alt)\nocsf.actor.user.email_addr = del(.pusher.email) || del(.external_identity_nameid) || del(.external_identity_username)\nocsf.actor.user.full_name = del(.pusher.name)\nocsf.actor.user.uid = del(.actor) || del(.user.login) || del(.sender.login)\n\nocsf.actor.session = {\"issuer\": del(.programmatic_access_type),\n                      \"credential_uid\": to_string(del(.token_id)) ?? null}\n\nocsf.http_request = {\"user_agent\": del(.user_agent)}\n\nocsf.src_endpoint = {\"location\": {\"country\": del(.actor_location.country_code)}, \"ip\": del(.actor_ip)}\n\nif (is_null(ocsf.src_endpoint.ip)) {\n  ocsf.src_endpoint.uid = \"unknown\"\n}\n\nif (!is_null(.repo)) {\n  repo, _ = to_string(del(.repo))\n  ocsf.resources = [{\"name\": repo, \"type\": \"repository\"}]\n}\n\nocsf.unmapped = compact!(., string: true, array: true, null: true, nullish: true)\n\n. = compact(ocsf, string: true, array: true, null: true, nullish: true, recursive: true)\n"
+  },
+  "google_cloud_audit": {
+   "title": "Google Cloud Audit Logs",
+   "vendor": "Google Cloud",
+   "category": "cloud_audit",
+   "aliases": [
+    "gcp",
+    "google cloud",
+    "cloud audit logs",
+    "stackdriver",
+    "cloud logging"
+   ],
+   "description": "Admin Activity, Data Access and other audit logs from Google Cloud.",
+   "logsource": {
+    "product": "gcp",
+    "service": "gcp.audit"
+   },
+   "deliveries": [
+    {
+     "id": "pubsub",
+     "title": "Log sink to Pub/Sub",
+     "transport": "gcp_pubsub",
+     "description": "A Cloud Logging sink routes audit logs to a Pub/Sub topic; Vector pulls from its subscription.",
+     "basic": [
+      "project",
+      "subscription",
+      "credentials_path"
+     ],
+     "preset": {
+      "decoding.codec": "json"
+     }
+    }
+   ],
+   "vrl": "ocsf = {\"metadata\": {\"version\": \"1.6.0\",\n                     \"product\": {\"vendor_name\": \"Google\"},\n                     \"profiles\": [\"cloud\", \"datetime\"]},\n        \"category_uid\": 6,\n        \"category_name\": \"Application Activity\",\n        \"class_uid\": 6003,\n        \"class_name\": \"API Activity\",\n        \"activity_id\": 99,\n        \"type_uid\": 600399,\n        \"type_name\": \"API Activity: Other\"}\n\nocsf.time_dt = del(.timestamp)\nts = parse_timestamp(ocsf.time_dt, format: \"%+\") ?? now()\nocsf.time = to_unix_timestamp(ts)\n\n\nocsf.activity_name = .protoPayload.methodName || .protoPayload.metadata.event[0].eventName || \"Other\"\n\nocsf.severity = del(.severity)\n\nif (ocsf.severity == \"NOTICE\" ) {\n    ocsf.severity = \"Informational\"\n    ocsf.severity_id = 1\n} else {\n    ocsf.severity_id = 99\n}\n\nocsf.metadata.uid = del(.insertId)\n\nproductname = del(.protoPayload.\"@type\")\n\nocsf.metadata.product.name, _ = replace(productname, \"type.googleapis.com/\", \"\", count: 1)\n\nocsf.metadata.log_provider = del(.logName)\n\nif is_string(ocsf.metadata.log_provider) {\n    orguid, _ = split(ocsf.metadata.log_provider, \"/\")[1]\n    ocsf.cloud = {\"provider\": \"GCP\", \"org\":{\"uid\": orguid}}\n}\n\nocsf.actor = {\"user\": {\"uid\": del(.protoPayload.authenticationInfo.principalEmail)}}\nocsf.actor.user.email_addr = ocsf.actor.user.uid\n\nocsf.resources = [{ \"name\": del(.protoPayload.resourceName), \"data\": del(.resource) }]\n\nocsf.api = {\"service\": {\"name\": del(.protoPayload.serviceName)},\n            \"operation\": del(.protoPayload.methodName) || .protoPayload.metadata.event[0].eventName,\n            \"request\": {\"uid\": del(.protoPayload.metadata.event[0].eventId) || \"unknown\"},\n            \"response\": {\"data\": del(.protoPayload.response)}}\n\nocsf.src_endpoint = {\"ip\": del(.protoPayload.requestMetadata.callerIp)}\n\nif (is_null(ocsf.src_endpoint.ip)) {\n    ocsf.src_endpoint.uid = \"unknown\"\n}\n\nocsf.http_request = {\"user_agent\": del(.protoPayload.requestMetadata.callerSuppliedUserAgent)}\n\nocsf.unmapped = compact!(., string: true, array: true, null: true, nullish: true)\n\n. = compact(ocsf, string: true, array: true, null: true, nullish: true)\n"
+  },
+  "microsoft_entra_id": {
+   "title": "Microsoft Entra ID",
+   "vendor": "Microsoft",
+   "category": "identity",
+   "aliases": [
+    "entra",
+    "azure ad",
+    "aad",
+    "azure active directory",
+    "sign-in logs",
+    "azure"
+   ],
+   "description": "Sign-in and audit logs from Microsoft Entra ID (Azure AD).",
+   "logsource": {
+    "product": "azure"
+   },
+   "deliveries": [
+    {
+     "id": "event_hubs",
+     "title": "Diagnostic settings to Event Hubs",
+     "transport": "kafka",
+     "description": "A diagnostic setting streams the logs to an Event Hub; Vector reads it through the Event Hubs Kafka endpoint (<namespace>.servicebus.windows.net:9093), with the connection string as the SASL password.",
+     "pre_vrl": ". = .records",
+     "basic": [
+      "bootstrap_servers",
+      "topics",
+      "group_id",
+      "sasl.password"
+     ],
+     "preset": {
+      "sasl.enabled": true,
+      "sasl.mechanism": "PLAIN",
+      "sasl.username": "$$ConnectionString",
+      "tls.enabled": true,
+      "decoding.codec": "json"
+     }
+    }
+   ]
+  },
+  "okta": {
+   "title": "Okta System Log",
+   "vendor": "Okta",
+   "category": "identity",
+   "aliases": [
+    "okta",
+    "system log",
+    "sso",
+    "idp",
+    "workforce identity"
+   ],
+   "description": "Sign-ins, admin changes and other events from Okta's System Log API.",
+   "logsource": {
+    "vendor": "okta",
+    "product": "audit"
+   },
+   "deliveries": [
+    {
+     "id": "api",
+     "title": "Okta API",
+     "transport": "okta",
+     "description": "Vector polls the System Log API with an API token.",
+     "basic": [
+      "domain",
+      "token"
+     ]
+    }
+   ],
+   "vrl": "ocsf = {\"metadata\": {\"uid\": del(.uuid) || uuid_v7(),\n                     \"version\": \"1.6.0\",\n                     \"product\": {\"vendor_name\": \"Okta\",\n                                 \"name\": \"Okta System Log\"},\n                     \"profiles\": [\"datetime\"]},\n        \"category_uid\": 3,\n        \"category_name\": \"Identity & Access Management\",\n        \"class_uid\": 3002,\n        \"class_name\": \"Authentication\"}\n\nocsf.time_dt = del(.published)\nts = parse_timestamp(ocsf.time_dt, format: \"%+\") ?? now()\nocsf.time = to_unix_timestamp(ts)\n\nactivity = del(.eventType)\n\nif (!is_null(activity)) {\n    if (is_string(activity) && contains(string!(activity), \"user.authentication\")) {\n        ocsf.activity_id = 1\n        ocsf.activity_name = \"Logon\"\n        ocsf.type_uid = 300201\n        ocsf.type_name = \"Authentication: Login\"\n    } else {\n        ocsf.type_uid = 300299\n        ocsf.type_name = \"Authentication: Other\"\n        ocsf.activity_name = activity\n        ocsf.activity_id = 99\n    }\n} else {\n  ocsf.type_uid = 300201\n  ocsf.type_name = \"Authentication: Logon\"\n}\n\nocsf.auth_protocol = del(.authenticationContext.authenticationProvider)\n\nif (is_null(ocsf.auth_protocol)) {\n    ocsf.auth_protocol = del(.debugContext.debugData.signOnMode)\n}\n\nif (is_null(ocsf.auth_protocol)) {\n    ocsf.auth_protocol = \"Unknown\"\n    ocsf.auth_protocol_id = 0\n} else if ( ocsf.auth_protocol == \"FTP\" || ocsf.auth_protocol == \"TELNET\" ) {\n    ocsf.auth_protocol_id = 0\n    ocsf.is_cleartext = true\n} else if (ocsf.auth_protocol == \"SAML 2.0\") {\n    ocsf.auth_protocol = \"SAML\"\n    ocsf.auth_protocol_id = 5\n    ocsf.is_cleartext = false\n} else if (contains(string!(ocsf.auth_protocol), \"FACTOR\")) {\n    ocsf.auth_protocol = \"Other / MFA\"\n    ocsf.auth_protocol_id = 99\n    ocsf.is_cleartext = false\n} else {\n    ocsf.auth_protocol_id = 0\n}\n\nif (!is_null(.client.geographicalContext)) {\n  ocsf.enrichments = [{\"name\": \"geographicalContext\",\n                       \"type\": \"location\",\n                       \"data\": encode_json(del(.client.geographicalContext)),\n                       \"value\": del(.client.ipAddress)}]\n}\n\nocsf.logon_type = del(.transaction.type)\n\nif (ocsf.logon_type == \"WEB\") {\n    ocsf.logon_type_id = 99\n}\nocsf.message = del(.displayMessage)\n\nocsf.session = {\"uid\": del(.authenticationContext.externalSessionId)}\n\nocsf.severity = del(.severity)\n\nif (ocsf.severity == \"INFO\") {\n    ocsf.severity_id = 1\n    ocsf.severity = \"Informational\"\n} else if (!is_null(ocsf.severity)) {\n    ocsf.severity_id = 0\n}\n\nocsf.src_endpoint = {\"ip\": del(.client.ipAddress),\n                     \"interface_uid\": del(.client.id) || del(.client.device)}\n\nocsf.dst_endpoint = { \"hostname\": del(.debugContext.debugData.issuer) || del(.debugContext.debugData.redirectUri),\n                      \"svc_name\": del(.debugContext.debugData.url)}\n\nocsf.user = {\"uid\": del(.actor.id),\n             \"type\": del(.actor.type),\n             \"name\": del(.actor.displayName),\n             \"uid_alt\": del(.actor.alternateId)}\n\nif (!is_null(ocsf.user.uid_alt) && is_string(ocsf.user.uid_alt) && contains(string!(ocsf.user.uid_alt), \"@\")) {\n  ocsf.user.email_addr = ocsf.user.uid_alt\n}\n\nocsf.status = del(.outcome.result)\nocsf.status_code = \"N/A\"\nocsf.status_id = 0\n\nif (ocsf.status == \"SUCCESS\") {\n    ocsf.status = \"Success\"\n    ocsf.status_detail = activity || \"LOGON_USER_INITIATED\"\n    ocsf.status_id = 1\n}\n\nocsf.unmapped = compact!(., string: true, array: true, null: true, nullish: true)\n\n. = compact(ocsf, string: true, array: true, null: true, nullish: true)\n"
+  },
+  "paloalto_panos": {
+   "title": "Palo Alto Networks PAN-OS",
+   "vendor": "Palo Alto Networks",
+   "category": "firewall",
+   "aliases": [
+    "palo alto",
+    "paloalto",
+    "pan",
+    "panos",
+    "ngfw",
+    "panorama",
+    "pa"
+   ],
+   "description": "Traffic, threat and system logs from PAN-OS firewalls or Panorama.",
+   "logsource": {
+    "product": "paloalto"
+   },
+   "deliveries": [
+    {
+     "id": "syslog",
+     "title": "Syslog",
+     "transport": "syslog",
+     "description": "The firewall or Panorama forwards logs with a syslog server profile.",
+     "basic": [
+      "mode",
+      "address"
+     ]
+    }
+   ]
+  },
+  "sentinelone": {
+   "title": "SentinelOne Singularity",
+   "vendor": "SentinelOne",
+   "category": "edr",
+   "aliases": [
+    "s1",
+    "sentinel one",
+    "singularity",
+    "deep visibility",
+    "cloud funnel",
+    "xdr"
+   ],
+   "description": "Endpoint telemetry, threats and activities from SentinelOne.",
+   "logsource": {
+    "product": "sentinelone"
+   },
+   "deliveries": [
+    {
+     "id": "cloud_funnel",
+     "title": "Cloud Funnel to S3",
+     "transport": "aws_s3",
+     "description": "Cloud Funnel exports to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue.",
+     "basic": [
+      "sqs.queue_url",
+      "auth",
+      "region"
+     ],
+     "preset": {
+      "compression": "auto",
+      "decoding.codec": "json"
+     }
+    },
+    {
+     "id": "syslog",
+     "title": "Syslog (CEF)",
+     "transport": "syslog",
+     "description": "The management console forwards threats and activities as CEF over syslog.",
+     "basic": [
+      "mode",
+      "address"
+     ]
+    },
+    {
+     "id": "api",
+     "title": "Management API",
+     "transport": "http_client",
+     "description": "Vector polls the management console API (for example /web/api/v2.1/activities) with an API token in the Authorization header.",
+     "pre_vrl": ". = .data",
+     "basic": [
+      "endpoint",
+      "headers",
+      "scrape_interval_secs"
+     ],
+     "preset": {
+      "decoding.codec": "json"
+     }
+    }
+   ]
+  },
+  "wiz_issue": {
+   "title": "Wiz Issues",
+   "vendor": "Wiz",
+   "category": "cspm",
+   "aliases": [
+    "wiz",
+    "cnapp",
+    "cloud security",
+    "findings",
+    "vulnerabilities"
+   ],
+   "description": "Issues and vulnerability findings that Wiz sends by webhook.",
+   "logsource": {
+    "product": "wiz",
+    "service": "issue"
+   },
+   "deliveries": [
+    {
+     "id": "webhook",
+     "title": "Webhook",
+     "transport": "http",
+     "description": "A Wiz webhook integration posts each issue to StrIEM's HTTP input."
+    }
+   ],
+   "vrl": "%ocsf = true\n\nocsf = {\"metadata\": {\"version\": \"1.3.0\",\n                     \"product\": {\"vendor_name\": \"Wiz\",\n                                 \"feature\": {\"name\": \"issue\"}}},\n        \"category_uid\": 2,\n        \"category_name\": \"Findings\",\n        \"class_uid\": 2002,\n        \"class_name\": \"Vulnerability Finding\",\n        \"activity_id\": 1,\n        \"activity_name\": \"Create\",\n        \"type_uid\": 200201,\n        \"type_name\": \"Vulnerability Finding: Create\"}\n\nocsf.uid = del(.id)\nocsf.time = to_unix_timestamp(now())\n\nocsf.finding_info = {\"severity_id\": 99,\n                     \"severity\": del(.score),\n                     \"uid\": ocsf.uid,\n                     \"title\": del(.sourceRule.name),\n                     \"src_url\": del(.portalUrl),\n                     \"status_detail\": del(.status)}\n\nocsf.first_seen_time = del(.firstDetectedAt)\nocsf.last_seen_time = del(.lastDetectedAt)\n\nocsf.vulnerabilities = [{\"cve\": del(.name),\n                         \"desc\": del(.CVEDescription),\n                         \"severity\": del(.CVSSSeverity),\n                         \"remediation\": {\"desc\": del(.remediation),\n                                         \"references\": [del(.link)]},\n                         \"affected_packages\": [{\"name\": del(.detailedName),\n                                                \"fixed_in_version\": del(.fixedVersion),\n                                                \"is_exploit_available\": del(.hasExploit)}]}]\n\nif (!is_nullish(.entitySnapshot.providerId)) {\n    ocsf.observables = [{\"value\": del(.entitySnapshot.providerId),\n                         \"name\": del(.entitySnapshot.nativeType)}]\n}\n\nunmapped, _ = compact(., string: true, array: true, null: true, nullish: true)\nif (!is_null(unmapped) && !is_empty(unmapped)) {\n  ocsf.unmapped = encode_json(unmapped)\n}\n\n. = compact(ocsf, string: true, array: true, null: true, nullish: true)\n"
+  }
+ }
+}

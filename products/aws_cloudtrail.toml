@@ -1,0 +1,26 @@
+id = "aws_cloudtrail"
+title = "AWS CloudTrail"
+vendor = "Amazon Web Services"
+category = "cloud_audit"
+aliases = ["cloudtrail", "aws audit", "aws api", "amazon"]
+description = "AWS API activity from a CloudTrail trail."
+logsource = { product = "aws", service = "cloudtrail" }
+vrl = "ocsf-vrl:aws/cloudtrail/remap.vrl"
+
+[[delivery]]
+id = "s3_sqs"
+title = "S3 bucket + SQS notifications"
+transport = "aws_s3"
+description = "The trail writes to an S3 bucket; Vector reads each new file through the bucket's SQS notification queue."
+basic = ["sqs.queue_url", "auth", "region"]
+preset = { compression = "auto", "decoding.codec" = "json" }
+pre_vrl = ". = .Records"
+
+[[delivery]]
+id = "eventbridge_sqs"
+title = "EventBridge rule to SQS"
+transport = "aws_sqs"
+description = "An EventBridge rule sends CloudTrail events to an SQS queue; Vector reads the queue."
+basic = ["queue_url", "auth", "region"]
+preset = { "decoding.codec" = "json" }
+pre_vrl = ". = .detail"

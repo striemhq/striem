@@ -291,7 +291,10 @@ mod tests {
         assert_eq!(sources[0].id(), "s1");
         assert_eq!(sources[0].sourcetype().to_string(), "okta");
         let saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(saved["sources"][0]["config"]["domain"], "acme.okta.com");
+        // An old flat Okta config is saved again in the generic shape, with the
+        // Okta template VRL.
+        assert_eq!(saved["sources"][0]["config"]["options"]["domain"], "acme.okta.com");
+        assert!(saved["sources"][0]["config"]["vrl"].as_str().unwrap().contains("class_uid"));
         let sinks = store.load_sinks().unwrap();
         assert_eq!(sinks.len(), 1);
         assert_eq!(sinks[0].id(), "d1");

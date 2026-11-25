@@ -4,13 +4,6 @@ use axum::{Router, extract::State, routing::get};
 use striem_config::StrIEMConfig;
 use toml::toml;
 
-/// Vector's HTTP config provider does not replace the `${STRIEM_REMAPS}`
-/// environment variable. Thus this function reads it here. If it is not set,
-/// this function gives back the variable text.
-fn remaps_dir() -> String {
-    std::env::var("STRIEM_REMAPS").unwrap_or_else(|_| "${STRIEM_REMAPS}".to_string())
-}
-
 /// The fixed base for every generated config. It has a stdin seed, so the
 /// `logsource-*` wildcard always has a producer. It also has the `final-ocsf`
 /// transform and the `sink-striem` forwarder.
@@ -210,10 +203,7 @@ async fn get_vector_config(
     let mut cfg = boilerplate(&config);
     let http_address = apply_destination(&mut cfg, &config);
 
-    let ctx = RenderCtx {
-        remaps_dir: remaps_dir(),
-        http_address,
-    };
+    let ctx = RenderCtx { http_address };
 
     let internal = |e: anyhow::Error| {
         (

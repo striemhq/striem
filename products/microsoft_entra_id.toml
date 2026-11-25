@@ -1,0 +1,17 @@
+id = "microsoft_entra_id"
+title = "Microsoft Entra ID"
+vendor = "Microsoft"
+category = "identity"
+aliases = ["entra", "azure ad", "aad", "azure active directory", "sign-in logs", "azure"]
+description = "Sign-in and audit logs from Microsoft Entra ID (Azure AD)."
+logsource = { product = "azure" }
+
+[[delivery]]
+id = "event_hubs"
+title = "Diagnostic settings to Event Hubs"
+transport = "kafka"
+description = "A diagnostic setting streams the logs to an Event Hub; Vector reads it through the Event Hubs Kafka endpoint (<namespace>.servicebus.windows.net:9093), with the connection string as the SASL password."
+basic = ["bootstrap_servers", "topics", "group_id", "sasl.password"]
+# `$$` is a literal `$` in Vector config: the SASL username is "$ConnectionString".
+preset = { "sasl.enabled" = true, "sasl.mechanism" = "PLAIN", "sasl.username" = "$$ConnectionString", "tls.enabled" = true, "decoding.codec" = "json" }
+pre_vrl = ". = .records"

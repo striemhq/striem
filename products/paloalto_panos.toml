@@ -1,0 +1,14 @@
+id = "paloalto_panos"
+title = "Palo Alto Networks PAN-OS"
+vendor = "Palo Alto Networks"
+category = "firewall"
+aliases = ["palo alto", "paloalto", "pan", "panos", "ngfw", "panorama", "pa"]
+description = "Traffic, threat and system logs from PAN-OS firewalls or Panorama."
+logsource = { product = "paloalto" }
+
+[[delivery]]
+id = "syslog"
+title = "Syslog"
+transport = "syslog"
+description = "The firewall or Panorama forwards logs with a syslog server profile."
+basic = ["mode", "address"]

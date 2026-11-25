@@ -24,6 +24,7 @@ form:
       "enum": {"value": "description"},
       "default": ..., "example": ..., "unit": "seconds",
       "secret": true,                # never shown back by the API
+      "basic": true,                 # shown in the form's basic mode
       "items": {...},                # array element
       "options": {...},              # object fields
       "values": {...},               # map values (free-form keys)
@@ -36,6 +37,12 @@ or more sources (for example `decoding`, `framing`, `tls`, `proxy`) moves to
 AWS sources (`auth`, `region`, `endpoint`) are shared as one `aws_*` family. AWS authentication is defined by hand
 as a union (see AWS_AUTH_VARIANTS), because the docs flatten its variants and
 mark the fields of each variant as required.
+
+Each option that the form shows in basic mode has `"basic": true` (see
+`mark_basic`). Required options are always basic. A source in BASIC lists its
+basic options by hand; any other option is basic unless ADVANCED_* says not.
+Vector's docs have no usable signal for this: no source option is marked
+`common`.
 """
 
 import argparse
@@ -45,7 +52,7 @@ import re
 import sys
 
 # Vector sources that StrIEM already has its own inputs for.
-EXISTING = {"okta", "http_server"}
+EXISTING = {"http_server"}
 
 # Vector sources that cannot work in StrIEM's generated config.
 EXCLUDED = {
@@ -74,6 +81,86 @@ TYPE_FIXES = {
     # src/sources/pulsar.rs: `topics: Vec<String>`, documented as a string.
     ("pulsar", "topics"): {"type": "array", "items": {"type": "string"}},
 }
+
+# The options to show in basic mode, by source, as dotted paths into inline
+# objects (`sqs.queue_url`). For these sources only the listed options and the
+# required ones are basic. Inside a listed object with no listed fields, and
+# for every other source, the heuristic below decides.
+BASIC = {
+    "aws_s3": ["sqs.queue_url", "auth", "region"],
+    "aws_sqs": ["queue_url", "auth", "region"],
+    "kafka": ["bootstrap_servers", "group_id", "topics", "sasl", "tls"],
+    "syslog": ["mode", "address", "path"],
+    "socket": ["mode", "address", "path", "decoding"],
+    "http_client": ["endpoint", "method", "auth", "headers", "scrape_interval_secs"],
+    "gcp_pubsub": ["project", "subscription", "credentials_path"],
+    "file": ["include", "exclude"],
+    "splunk_hec": ["address", "valid_tokens"],
+    "opentelemetry": ["grpc.address", "http.address"],
+    "okta": ["domain", "token"],
+    "kubernetes_logs": ["extra_label_selector", "extra_namespace_label_selector"],
+    "docker_logs": ["docker_host", "include_containers", "exclude_containers"],
+    "journald": ["include_units", "exclude_units", "current_boot_only"],
+}
+
+# The heuristic: an option is advanced when its name is one of these...
+ADVANCED_NAMES = {
+    "tls", "tls_options", "proxy", "framing", "decoding", "keepalive", "multiline",
+    "internal_metrics", "acknowledgements", "imds", "endpoint", "librdkafka_options",
+    "metrics", "data_dir", "fingerprint", "encoding", "line_delimiter", "oldest_first",
+    "read_from", "permit_origin", "socket_file_mode", "connection_limit", "force_path_style",
+    "auto_partial_merge", "partial_event_marker_field", "timezone", "deferred",
+}
+# ...or it matches one of these (field-name options, buffers, timeouts, tuning).
+ADVANCED_PATTERNS = [
+    r"_key$", r"_key_field$", r"^key_field$", r"^store_", r"buffer", r"timeout",
+    r"^max_", r"_concurrency$", r"_ms$", r"^retry_", r"^ignore_", r"^glob_",
+    r"rotate_wait", r"^remove_after", r"_annotation_fields$", r"^use_apiserver",
+    r"^self_node_name$", r"^delay_", r"^drain_", r"^full_response", r"^ack_deadline",
+    r"^keepalive_", r"^subscriber_capacity$", r"^client_concurrency$", r"^delete_failed",
+    r"^ingestion_timestamp", r"^kube_config", r"^journalctl_path$", r"^extra_args$",
+    r"^batch_size$", r"^emit_cursor$", r"^load_timeout",
+]
+
+
+def heuristic_basic(name, node):
+    """The default for an option with no BASIC entry."""
+    if node.get("required"):
+        return True
+    if node.get("relevant_when"):
+        return False
+    if node.get("secret"):
+        return True
+    if name in ADVANCED_NAMES:
+        return False
+    return not any(re.search(p, name) for p in ADVANCED_PATTERNS)
+
+
+def mark_basic(options, listed=None, where=""):
+    """Sets `basic: true` on the basic options, and recurses into inline
+    objects and union variants. `listed` is the BASIC entry for this level, or
+    None to use the heuristic."""
+    tops = None if listed is None else {p.split(".")[0] for p in listed}
+    for name, node in options.items():
+        children = None
+        if listed is not None:
+            basic = bool(node.get("required")) or name in tops
+            nested = [p.split(".", 1)[1] for p in listed if p.startswith(name + ".")]
+            children = nested or None
+        else:
+            basic = heuristic_basic(name, node)
+        if "$ref" in node:
+            if children:
+                raise SystemExit(f"{where}{name}: BASIC cannot list fields of the shared group {node['$ref']}")
+        if basic:
+            node["basic"] = True
+        if node.get("options"):
+            mark_basic(node["options"], children, f"{where}{name}.")
+        elif children:
+            raise SystemExit(f"{where}{name}: BASIC lists fields, but it has none")
+        for variant in (node.get("variants") or {}).values():
+            mark_basic(variant["options"], None, f"{where}{name}.")
+
 
 # AWS authentication: the variants of Vector's `AwsAuthentication`, in the
 # order that the validator tries them. Each lists its fields; `True` marks a
@@ -117,9 +204,11 @@ AWS_AUTH_VARIANTS = {
 
 
 def first_paragraph(text):
-    """The first paragraph, as plain text: `[text](url)` links keep their text."""
+    """The first paragraph, as plain text: `[text](url)` and `[text][ref]`
+    links keep their text."""
     paragraph = (text or "").strip().split("\n\n")[0].replace("\n", " ").strip()
-    return re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", paragraph)
+    paragraph = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", paragraph)
+    return re.sub(r"\[([^\]]+)\]\[[^\]]*\]", r"\1", paragraph)
 
 
 def convert(opt, name):
@@ -298,6 +387,22 @@ def main():
         shared[group] = node
         for user in users:
             sources[user]["options"][option] = {"$ref": group}
+
+    for name, group in shared.items():
+        if group.get("options"):
+            mark_basic(group["options"], None, f"shared.{name}.")
+        for variant in (group.get("variants") or {}).values():
+            mark_basic(variant["options"], None, f"shared.{name}.")
+    for name, src in sources.items():
+        listed = BASIC.get(name)
+        if listed is not None:
+            missing = [p for p in listed if p.split(".")[0] not in src["options"]]
+            if missing:
+                raise SystemExit(f"BASIC[{name!r}] names unknown options: {missing}")
+        mark_basic(src["options"], listed, f"{name}.")
+    unknown = set(BASIC) - set(sources)
+    if unknown:
+        raise SystemExit(f"BASIC names unknown sources: {sorted(unknown)}")
 
     catalog = {
         "generated_by": "scripts/gen_vector_sources.py",

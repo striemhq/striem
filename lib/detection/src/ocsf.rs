@@ -199,6 +199,8 @@ mod tests {
                 ],
                 custom_attributes: Arc::new(HashMap::new()),
                 enrichments: None,
+                tenant_id: None,
+                ruleset: None,
             },
             body: ResultBody::Detection(DetectionBody {
                 matched_selections: vec!["selection".to_string()],

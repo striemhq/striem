@@ -152,7 +152,6 @@ export STRIEM_INPUT_VECTOR_ADDRESS=0.0.0.0:3000
 export STRIEM_OUTPUT_VECTOR_URL=http://localhost:9000
 export STRIEM_STORAGE_SCHEMA=/data/schema/1.4.0
 export STRIEM_STORAGE_PATH=/data/storage
-export STRIEM_REMAPS=/data/remaps
 
 ./target/release/striem
 ```
@@ -320,12 +319,13 @@ level: high
 
 StrIEM automatically normalizes data to OCSF format using VRL scripts.
 
-### Custom Remaps
+### Custom Mappings
 
-Create custom VRL remaps in `data/remaps/{source}/remap.vrl`:
+Each source carries its own OCSF mapping as VRL, which you edit when you add
+the source. A source for a known product (Okta, AWS CloudTrail, ...) starts
+from the product's mapping; for any other source, write your own:
 
 ```ruby
-# data/remaps/custom_source/remap.vrl
 .class_uid = 3002  # Authentication
 .time = to_unix_timestamp(to_timestamp!(.timestamp))
 .user.name = .username
@@ -385,12 +385,11 @@ cargo test
 
 ### Adding a New Source
 
-1. Create source module in `lib/api/src/sources/`
-2. Implement the `Source` trait
-3. Add VRL remap in `data/remaps/{source}/`
-4. Register in `lib/api/src/sources/mod.rs`
-
-See existing sources (AWS CloudTrail, Okta) for examples.
+Most software needs no code: add a product file in `products/` (see
+`products/README.md`) naming the transport its logs arrive on and the OCSF
+mapping from [ocsf-vrl](https://github.com/crowdalert/ocsf-vrl), then run
+`scripts/gen_products.py`. For a transport Vector has that the catalog lacks,
+rerun `scripts/gen_vector_sources.py` against Vector's `docs.json`.
 
 ## Documentation
 

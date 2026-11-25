@@ -41,7 +41,6 @@ services:
       - STRIEM_API_ADDRESS=0.0.0.0:8080
       - STRIEM_DB=/data
       - STRIEM_STORAGE_PATH=/data/storage
-      - STRIEM_REMAPS=/data/remaps
       - STRIEM_FQDN=http://detection:9000
       - STRIEM_DETECTION_URL=http://detection:9000
       - STRIEM_OUTPUT_URL=http://vector:6000
