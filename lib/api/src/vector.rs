@@ -117,7 +117,7 @@ fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
             }*/
             format!(
                 "ocsf = {}\n{}",
-                include_str!("../ocsf_class_category.json"),
+                striem_ocsf::CLASS_MAP_JSON,
                 r#"class_uid = to_string(.class_uid) ?? "0"
             category_uid = to_string(.category_uid) ?? "0"
 

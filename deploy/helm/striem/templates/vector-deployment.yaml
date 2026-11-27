@@ -59,8 +59,8 @@ spec:
             - name: metrics
               containerPort: {{ .Values.vector.ports.metrics }}
           env:
-            - name: STRIEM_SCHEMA_DIR
-              value: {{ .Values.vector.schemaDir | quote }}
+            - name: STRIEM_SCHEMA_ROOT
+              value: {{ .Values.vector.schemaRoot | quote }}
             - name: VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION
               value: "true"
           volumeMounts:

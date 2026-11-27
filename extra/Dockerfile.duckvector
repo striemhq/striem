@@ -42,15 +42,17 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /usr/local/bin/duckvector /usr/local/bin/duckvector
-# The OCSF schemas define each class's table.
-COPY schemas/parquet/ocsf/v1.8.0 /usr/share/striem/schemas/parquet/ocsf/v1.8.0
+# The OCSF schemas define each class's table. The image carries the whole
+# schema root, and duckvector picks the version it was built for, so a new
+# OCSF version needs no change here.
+COPY schemas /usr/share/striem/schemas
 
 # Bake the quack extension into the image, so the service starts without
 # reaching extensions.duckdb.org.
 RUN duckvector --install-extensions
 
 ENV RUST_LOG=info
-ENV DUCKVECTOR_SCHEMAS=/usr/share/striem/schemas/parquet/ocsf/v1.8.0
+ENV STRIEM_SCHEMA_ROOT=/usr/share/striem/schemas
 ENV DUCKVECTOR_INPUT=0.0.0.0:9200
 ENV DUCKVECTOR_METRICS=0.0.0.0:9102
 ENV DUCKVECTOR_CATALOG=lake

@@ -3264,6 +3264,7 @@ dependencies = [
  "striem_common",
  "striem_config",
  "striem_detection",
+ "striem_ocsf",
  "striem_telemetry",
  "tempfile",
  "tokio",
@@ -3312,6 +3313,7 @@ dependencies = [
  "rsigma-parser",
  "serde_json",
  "striem_common",
+ "striem_ocsf",
  "striem_telemetry",
  "striem_vector",
  "tempfile",
@@ -3340,14 +3342,22 @@ dependencies = [
  "chrono",
  "duckdb",
  "log",
- "serde",
  "serde_json",
  "striem_common",
+ "striem_ocsf",
  "striem_telemetry",
  "striem_vector",
  "tempfile",
  "tokio",
  "tonic 0.13.1",
+]
+
+[[package]]
+name = "striem_ocsf"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

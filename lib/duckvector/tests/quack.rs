@@ -60,7 +60,7 @@ fn api_activity(uid: &str, operation: &str) -> Value {
         "severity_id": 1,
         "time": 1_700_000_000_123_i64,
         "api": {"operation": operation},
-        "metadata": {"uid": uid, "version": "1.8.0", "product": {"name": "test"}},
+        "metadata": {"uid": uid, "version": striem_ocsf::VERSION, "product": {"name": "test"}},
         "unmapped": {"anything": ["goes", 1]},
     })
 }
@@ -83,7 +83,7 @@ async fn events_are_upserted_and_misfits_go_to_unknown() {
         tls: striem_duckvector::config::Tls::System,
         catalog: "lake".into(),
         schema: "main".into(),
-        schemas: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/parquet/ocsf/v1.8.0"),
+        schemas: striem_ocsf::schemas::repo_parquet_dir(),
     };
     let (sys, _) = broadcast::channel(4);
     let service = tokio::spawn(striem_duckvector::run(config, sys.clone()));

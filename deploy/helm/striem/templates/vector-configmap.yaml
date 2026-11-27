@@ -6,7 +6,7 @@ metadata:
     {{- include "striem.componentLabels" (dict "root" . "component" "vector") | nindent 4 }}
 data:
   # Vector loads its full config from the api's HTTP provider. `interpolate_env`
-  # lets Vector replace the ${STRIEM_SCHEMA_DIR} placeholder
+  # lets Vector replace the ${STRIEM_SCHEMA_ROOT} placeholder
   # that the api emits in the generated config with the paths set on this pod.
   vector.yaml: |
     provider:

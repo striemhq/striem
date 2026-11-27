@@ -1,0 +1,10 @@
+[package]
+name = "striem_ocsf"
+version = "0.1.0"
+edition = "2024"
+license = "MPLv2"
+description = "The OCSF version StrIEM targets, its class map, and where its schema files live"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true

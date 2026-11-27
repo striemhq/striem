@@ -19,7 +19,7 @@ vector <--(config, http)-- api
 - **vector** — the fork with parquet codecs and env interpolation. An init
   container clones the OCSF parquet schemas into the pod; only Vector reads
   them, so they are not a shared volume. The api emits the
-  `${STRIEM_SCHEMA_DIR}` placeholder and Vector interpolates it. The OCSF
+  `${STRIEM_SCHEMA_ROOT}` placeholder and Vector interpolates it. The OCSF
   mappings are inline in the generated config.
 - **clickhouse** *(optional, `clickhouse.enabled`)* — a query destination.
 

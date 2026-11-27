@@ -12,6 +12,7 @@ path = "src/bin/detection.rs"
 [dependencies]
 striem_common = { path = "../common" }
 striem_vector = { path = "../vector" }
+striem_ocsf = { path = "../ocsf" }
 striem_telemetry = { path = "../telemetry" }
 
 anyhow.workspace = true

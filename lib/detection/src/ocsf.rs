@@ -79,7 +79,7 @@ fn base_finding(header: &RuleHeader) -> Value {
         "status_id": 1,
         "status": "New",
         "metadata": {
-            "version": "1.8.0",
+            "version": striem_ocsf::VERSION,
             "product": {
                 "vendor_name": "StrIEM",
                 "name": "StrIEM Detection"

@@ -93,7 +93,9 @@ services:
       - ./data:/data
       - ./schemas:/usr/share/striem/schemas:ro
     environment:
-      - STRIEM_SCHEMA_DIR=/usr/share/striem/schemas/parquet/ocsf/v1.8.0
+      # The schema root. The api's generated config adds the OCSF version's
+      # directory under it, so a version bump needs no change here.
+      - STRIEM_SCHEMA_ROOT=/usr/share/striem/schemas
       - VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION=true
     ports:
       - "9900:9900"  # HTTP log ingest

@@ -10,15 +10,17 @@
 //!    schema.
 //!
 //! The names of the routes and sinks are the OCSF class short names (for
-//! example `api_activity`), taken from the embedded `ocsf_class_category.json`.
-//! Schema and remap paths are written as `${STRIEM_SCHEMA_DIR}/…`, which Vector
-//! expands when it loads the config, so the schema files only have to exist
-//! where Vector runs.
+//! example `api_activity`), from the OCSF class map in `striem_ocsf`.
+//! Schema and remap paths are written as
+//! `${STRIEM_SCHEMA_ROOT}/parquet/ocsf/v<version>/…`. Vector expands the root
+//! when it loads the config, so the schema files only have to exist where
+//! Vector runs, and the OCSF version comes from `striem_ocsf` rather than from
+//! each deployment.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use striem_ocsf::schemas;
 
 use crate::graph::{Pipeline, RenderCtx, Route, Transform, component};
 use crate::sinks::{
@@ -35,21 +37,12 @@ pub struct LocalFile {
     pub settings: LocalFileSettings,
 }
 
-/// The embedded OCSF class/category map: every OCSF class and its category.
-/// The fan-out routes are built from it.
-const OCSF_CLASS_CATEGORY: &str = include_str!("../../../ocsf_class_category.json");
-
-/// The root of the schema directory. Vector replaces this variable from its
-/// environment. It points to the versioned schema set (the directory with the
-/// category subdirectories and `remap.vrl`).
-const SCHEMA_DIR: &str = "${STRIEM_SCHEMA_DIR}";
-
-#[derive(Deserialize)]
-struct OcsfMap {
-    /// `category_uid` -> category directory name (e.g. `"6"` -> `application`).
-    categories: BTreeMap<String, String>,
-    /// `class_uid` -> class short name (e.g. `"6003"` -> `api_activity`).
-    classes: BTreeMap<String, String>,
+/// The Parquet schema directory as Vector should see it:
+/// `${STRIEM_SCHEMA_ROOT}/parquet/ocsf/v<version>`. Vector fills in the root
+/// from its own environment when it loads the config, so the paths are right
+/// wherever Vector runs, not wherever the API does.
+fn schema_dir() -> String {
+    format!("${{{}}}/{}", schemas::ROOT_ENV, schemas::PARQUET_DIR)
 }
 
 /// An OCSF class and the parquet schema file for it.
@@ -63,37 +56,32 @@ struct OcsfClass {
 }
 
 /// Describes the full fan-out layout, built from the embedded JSON. Its paths
-/// are `${STRIEM_SCHEMA_DIR}/…`, which Vector expands.
+/// start with [`schema_dir`], which Vector expands.
 struct OcsfLayout {
     /// The path to `remap.vrl` under the schema root.
     remap_file: String,
     classes: Vec<OcsfClass>,
 }
 
-/// Makes the layout from the embedded OCSF map. The `schema_file` and `remap`
-/// paths are `${STRIEM_SCHEMA_DIR}/<category>/<class>.parquet.schema`. A
-/// class's category directory comes from its uid (`class_uid / 1000`). Returns
-/// `None` only if the embedded JSON doesn't parse.
+/// Makes the layout from the OCSF class map. The schema and remap paths start
+/// with [`schema_dir`]. Returns `None` if the map has
+/// no classes, which only a broken build causes.
 fn ocsf_layout() -> Option<OcsfLayout> {
-    let map: OcsfMap = serde_json::from_str(OCSF_CLASS_CATEGORY).ok()?;
-
-    let mut classes: Vec<OcsfClass> = map
-        .classes
-        .iter()
-        .filter_map(|(uid, name)| {
-            let uid = uid.parse::<u32>().ok()?;
-            let category = map.categories.get(&(uid / 1000).to_string())?;
-            Some(OcsfClass {
-                name: name.clone(),
-                uid,
-                schema_file: format!("{}/{}/{}.parquet.schema", SCHEMA_DIR, category, name),
-            })
+    let dir = schema_dir();
+    let mut classes: Vec<OcsfClass> = striem_ocsf::classes()
+        .map(|class| OcsfClass {
+            name: class.name.to_string(),
+            uid: class.uid,
+            schema_file: format!("{dir}/{}", class.parquet_schema_file()),
         })
         .collect();
+    if classes.is_empty() {
+        return None;
+    }
     classes.sort_by(|a, b| a.name.cmp(&b.name));
 
     Some(OcsfLayout {
-        remap_file: format!("{}/remap.vrl", SCHEMA_DIR),
+        remap_file: format!("{dir}/{}", schemas::REMAP_FILE),
         classes,
     })
 }

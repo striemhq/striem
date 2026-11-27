@@ -12,12 +12,12 @@ path = "src/bin/duckvector.rs"
 [dependencies]
 striem_common = { path = "../common" }
 striem_vector = { path = "../vector" }
+striem_ocsf = { path = "../ocsf" }
 striem_telemetry = { path = "../telemetry" }
 
 anyhow.workspace = true
 chrono.workspace = true
 log.workspace = true
-serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tonic.workspace = true

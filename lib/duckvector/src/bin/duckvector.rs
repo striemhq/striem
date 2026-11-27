@@ -3,7 +3,7 @@
 //! protocol.
 //!
 //! Usage:
-//!   duckvector --server <quack:HOST[:PORT]> --schemas <DIR> [--input <ADDR>]
+//!   duckvector --server <quack:HOST[:PORT]> --schemas <ROOT> [--input <ADDR>]
 //!              [--token <TOKEN>] [--catalog <NAME>] [--schema <NAME>]
 //!              [--tls-cert <PEM> | --tls-fingerprint <SHA256> | --disable-tls]
 //!   duckvector --install-extensions
@@ -20,13 +20,14 @@ use striem_duckvector::{Config, config::Tls};
 use tokio::sync::broadcast;
 
 const USAGE: &str = "\
-Usage: duckvector --server <quack:HOST[:PORT]> --schemas <DIR> [options]
+Usage: duckvector --server <quack:HOST[:PORT]> --schemas <ROOT> [options]
        duckvector --install-extensions
 
 Options:
   --server <URL>     Quack server, e.g. quack:ducklake:9494 (required)
-  --schemas <DIR>    OCSF Parquet schema directory, the one with the category
-                     subdirectories (required; falls back to STRIEM_SCHEMA_DIR)
+  --schemas <ROOT>   StrIEM's schema root, the directory that holds parquet/;
+                     duckvector reads the schemas for its OCSF version under it
+                     (required; falls back to STRIEM_SCHEMA_ROOT)
   --input <ADDR>     Vector ingest bind address [default: 0.0.0.0:9200]
   --token <TOKEN>    Quack auth token (prefer DUCKVECTOR_TOKEN)
   --catalog <NAME>   DuckLake catalog name on the server [default: lake]
@@ -132,7 +133,7 @@ async fn wait_for_signal() {
 fn parse_config() -> Result<Config, String> {
     let env = |name: &str| std::env::var(format!("DUCKVECTOR_{name}")).ok().filter(|v| !v.is_empty());
     let mut server = env("SERVER");
-    let mut schemas = env("SCHEMAS").or_else(|| std::env::var("STRIEM_SCHEMA_DIR").ok());
+    let mut schemas = env("SCHEMAS").or_else(|| std::env::var(striem_ocsf::schemas::ROOT_ENV).ok());
     let mut input = env("INPUT");
     let mut token = env("TOKEN");
     let mut catalog = env("CATALOG");
@@ -187,6 +188,10 @@ fn parse_config() -> Result<Config, String> {
         tls,
         catalog: catalog.unwrap_or_else(|| "lake".to_string()),
         schema: schema.unwrap_or_else(|| "main".to_string()),
-        schemas: PathBuf::from(schemas.ok_or("--schemas (or STRIEM_SCHEMA_DIR) is required")?),
+        // Deployments name only the schema root; the OCSF version's directory
+        // under it comes from striem_ocsf, so a version bump needs no new flag.
+        schemas: striem_ocsf::schemas::parquet_dir(PathBuf::from(
+            schemas.ok_or("--schemas (or STRIEM_SCHEMA_ROOT) is required")?,
+        )),
     })
 }

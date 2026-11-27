@@ -101,8 +101,10 @@ vector:
   setup:
     image: alpine/git:latest
     schemaRepo: https://github.com/crowdalert/ocsf-parquet.git
-  # STRIEM_SCHEMA_DIR: the versioned schema root inside the cloned schema repo.
-  schemaDir: /schemas/parquet/ocsf/v1.8.0
+  # STRIEM_SCHEMA_ROOT: where the cloned schema repo is, the directory that
+  # holds parquet/. The api's generated config adds the OCSF version's
+  # directory under it, so a version bump needs no change here.
+  schemaRoot: /schemas
   ports:
     findings: 6000 # gRPC: detection findings in (source-striem)
     httpIngest: 9900 # HTTP log ingest

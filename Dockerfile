@@ -24,6 +24,7 @@ COPY lib/config/Cargo.toml lib/config/Cargo.toml
 COPY lib/detection/Cargo.toml lib/detection/Cargo.toml
 COPY lib/ducklake/Cargo.toml lib/ducklake/Cargo.toml
 COPY lib/duckvector/Cargo.toml lib/duckvector/Cargo.toml
+COPY lib/ocsf/Cargo.toml lib/ocsf/Cargo.toml
 COPY lib/telemetry/Cargo.toml lib/telemetry/Cargo.toml
 COPY lib/vector/Cargo.toml lib/vector/Cargo.toml
 
@@ -35,6 +36,7 @@ RUN mkdir -p lib/config/src && touch lib/config/src/lib.rs
 RUN mkdir -p lib/detection/proto/src && touch lib/detection/proto/src/lib.rs
 RUN mkdir -p lib/telemetry/src && touch lib/telemetry/src/lib.rs
 RUN mkdir -p lib/vector/src && touch lib/vector/src/lib.rs
+RUN mkdir -p lib/ocsf/src && touch lib/ocsf/src/lib.rs
 
 # The detection service is a lib + a bin; stub both so the workspace resolves.
 RUN mkdir -p lib/detection/src/bin && touch lib/detection/src/lib.rs \

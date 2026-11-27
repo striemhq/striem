@@ -432,7 +432,13 @@ mod tests {
         let remap = p.transforms.get("sink-file_d1-remap").expect("remap");
         assert_eq!(
             remap.file.as_deref(),
-            Some("${STRIEM_SCHEMA_DIR}/remap.vrl")
+            Some(
+                format!(
+                    "${{STRIEM_SCHEMA_ROOT}}/parquet/ocsf/v{}/remap.vrl",
+                    striem_ocsf::VERSION
+                )
+                .as_str()
+            )
         );
         assert_eq!(remap.inputs, vec![OCSF_INPUT]);
 
@@ -456,7 +462,10 @@ mod tests {
             .unwrap();
         assert_eq!(
             schema_file,
-            "${STRIEM_SCHEMA_DIR}/application/api_activity.parquet.schema"
+            format!(
+                "${{STRIEM_SCHEMA_ROOT}}/parquet/ocsf/v{}/application/api_activity.parquet.schema",
+                striem_ocsf::VERSION
+            )
         );
 
         // There is one sink for each route.

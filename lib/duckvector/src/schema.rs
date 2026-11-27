@@ -210,35 +210,22 @@ fn split_annotation(text: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// The OCSF class map that StrIEM's API embeds: `class_uid` -> class name.
-const OCSF_CLASS_CATEGORY: &str = include_str!("../../api/ocsf_class_category.json");
-
-/// Every class schema found in `dir`, by `class_uid`. A class with no schema
-/// file is left out (its events go to the `unknown` table). A schema file that
-/// does not parse fails the load: it is a broken install, not bad data.
+/// Every class schema found in `dir` (a Parquet schema directory, such as
+/// [`striem_ocsf::schemas::parquet_dir`]), by `class_uid`. A class with no
+/// schema file is left out, so its events go to the `unknown` table. A schema
+/// file that does not parse fails the load: that is a broken install, not bad
+/// data.
 pub fn load_dir(dir: &Path) -> Result<BTreeMap<i64, ClassSchema>> {
-    #[derive(serde::Deserialize)]
-    struct OcsfMap {
-        categories: BTreeMap<String, String>,
-        classes: BTreeMap<String, String>,
-    }
-    let map: OcsfMap = serde_json::from_str(OCSF_CLASS_CATEGORY)?;
     let mut out = BTreeMap::new();
-    for (uid, name) in &map.classes {
-        let Ok(uid) = uid.parse::<i64>() else {
-            continue;
-        };
-        let Some(category) = map.categories.get(&(uid / 1000).to_string()) else {
-            continue;
-        };
-        let path = dir.join(category).join(format!("{name}.parquet.schema"));
+    for class in striem_ocsf::classes() {
+        let path = dir.join(class.parquet_schema_file());
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e).with_context(|| path.display().to_string()),
         };
         let schema = parse(&text).with_context(|| path.display().to_string())?;
-        out.insert(uid, schema);
+        out.insert(i64::from(class.uid), schema);
     }
     if out.is_empty() {
         bail!("no OCSF class schemas under {}", dir.display());
@@ -296,8 +283,7 @@ message api_activity {
 
     #[test]
     fn every_shipped_schema_parses() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../schemas/parquet/ocsf/v1.8.0");
-        let all = load_dir(&dir).unwrap();
+        let all = load_dir(&striem_ocsf::schemas::repo_parquet_dir()).unwrap();
         assert!(all.len() >= 70, "{}", all.len());
         assert_eq!(all[&6003].name, "api_activity");
         assert_eq!(all[&2004].name, "detection_finding");
