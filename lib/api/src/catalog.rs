@@ -7,10 +7,10 @@
 //! the AWS `auth`) are in `shared`, and options refer to them with
 //! `{"$ref": "<name>"}`.
 //!
-//! [`Catalog`] validates a component's options before the service saves it.
-//! Vector rejects its whole configuration when one component is not valid, so
-//! a bad source or sink would stop all the ingestion. It also hides the
-//! secrets of a config for the API, and makes the Vector component.
+//! [`Catalog`] validates a component's options before the service saves them,
+//! because Vector rejects its whole configuration when one component is
+//! invalid, and one bad source or sink would stop all ingestion. The catalog
+//! also redacts secrets for the API and builds the Vector component config.
 
 use std::collections::BTreeMap;
 
@@ -51,7 +51,7 @@ impl Catalog {
         self.components.get(kind)
     }
 
-    /// Tells if the dotted `path` (`sqs.queue_url`) names an option of the
+    /// Returns whether the dotted `path` (`sqs.queue_url`) names an option of the
     /// component `kind`, through objects and the variants of unions.
     #[cfg(test)]
     pub(crate) fn has_option(&self, kind: &str, path: &str) -> bool {
@@ -87,8 +87,8 @@ impl Catalog {
         }
     }
 
-    /// The value of a sibling option, as text, for a `relevant_when` check. An
-    /// unset sibling uses its default.
+    /// Returns a sibling option's value as text for a `relevant_when` check,
+    /// falling back to the sibling's default when it's unset.
     fn sibling_text(
         &self,
         name: &str,
@@ -107,7 +107,7 @@ impl Catalog {
         })
     }
 
-    /// Tells if an option applies, from its `relevant_when` condition. The catalog
+    /// Returns whether an option applies, from its `relevant_when` condition. The catalog
     /// uses only `key = "value"` clauses, joined by `or`.
     fn is_relevant(
         &self,
@@ -127,8 +127,8 @@ impl Catalog {
         })
     }
 
-    /// Checks the options of the Vector source `kind`. Gives each problem, with the
-    /// path of the option.
+    /// Validates the options for the Vector component `kind` and returns every
+    /// problem, each with its option path.
     pub(crate) fn validate(
         &self,
         kind: &str,
@@ -250,8 +250,8 @@ impl Catalog {
         }
     }
 
-    /// A union (for example the AWS `auth`): the value must be valid for the
-    /// options of one variant. Any variant that accepts it is enough.
+    /// Checks a union value (for example the AWS `auth`). It passes if it's
+    /// valid for at least one variant.
     fn check_union(
         &self,
         variants: &Map<String, Value>,
@@ -291,7 +291,7 @@ impl Catalog {
         errors.push(format!("{at}: must match one of: {}", described.join("; ")));
     }
 
-    /// Gives a copy of the options with each secret replaced by [`REDACTED`].
+    /// Returns a copy of the options with each secret replaced by [`REDACTED`].
     pub(crate) fn redact(&self, kind: &str, options: &Map<String, Value>) -> Map<String, Value> {
         match self.spec(kind) {
             Some(spec) => self.redact_object(&spec.options, options),
@@ -354,7 +354,7 @@ fn options_of(node: &Value) -> Option<&Map<String, Value>> {
     node.get("options").and_then(Value::as_object)
 }
 
-/// Tells if an option is unset: absent, null, or an empty string.
+/// Returns whether an option is unset: absent, null, or an empty string.
 fn is_unset(value: Option<&Value>) -> bool {
     match value {
         None | Some(Value::Null) => true,
@@ -363,7 +363,8 @@ fn is_unset(value: Option<&Value>) -> bool {
     }
 }
 
-/// The Vector component config: the options without nulls, with the `type`.
+/// Builds the Vector component config: the options with nulls removed, plus
+/// `type`.
 pub(crate) fn vector_config(kind: &str, options: &Map<String, Value>) -> Value {
     fn strip_nulls(value: &Value) -> Value {
         match value {

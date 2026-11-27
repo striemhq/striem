@@ -1,4 +1,4 @@
-//! The detection microservice that you can run.
+//! Wires the parts of the detection microservice together.
 //!
 //! This module connects all the parts to run the detection service:
 //! - StrIEM's Vector gRPC input listener ([`striem_vector::Server`]),
@@ -9,8 +9,8 @@
 //! - an optional downstream Vector [`Client`](striem_vector::Client) that
 //!   forwards these findings.
 //!
-//! This is the same topology as StrIEM's own `detection` service. But the
-//! `sigmars` engine is replaced with rsigma's runtime.
+//! The topology matches StrIEM's own `detection` service, with rsigma's runtime
+//! in place of the `sigmars` engine.
 
 use std::sync::Arc;
 
@@ -28,8 +28,8 @@ use crate::config::Config;
 use crate::detection::DetectionHandler;
 use crate::engine::{Processor, RuntimeEngine};
 
-/// The detection service. It loads the rules. It holds the engine and the
-/// channels for the input → detect → output pipeline.
+/// The detection service. It holds the loaded engine and the channels for the
+/// input → detect → output pipeline.
 pub struct DetectionService {
     config: Config,
     processor: Arc<Processor>,
@@ -42,10 +42,8 @@ pub struct DetectionService {
 impl DetectionService {
     /// Loads the configured Sigma rules and prepares the service.
     ///
-    /// The function installs the logsource extractor first. Then it loads and
-    /// compiles the rules. Thus a bad rule set, or a bad logsource
-    /// configuration, fails immediately at startup. This is the same as StrIEM's
-    /// behavior.
+    /// Installs the logsource extractor, then loads and compiles the rules, so a
+    /// bad rule set or logsource configuration fails at startup, as in StrIEM.
     pub fn new(config: Config, sys: broadcast::Sender<SysMessage>) -> Result<Self> {
         let extractor = config
             .build_logsource_extractor()
@@ -58,12 +56,8 @@ impl DetectionService {
             false,
         );
 
-        // The install of the extractor before load_rules() selects the
-        // conflict-based `logsource_compatible` pruning path. The engine skips a
-        // rule whose logsource conflicts with the extracted event logsource. A
-        // rule with no conflict still runs. A rule with no logsource also runs.
-        // This is fail-open: an event with no logsource evaluates against all
-        // the rules.
+        // Install the extractor before `load_rules()` so the engine compiles the
+        // rules for conflict-based pruning (see the crate docs).
         engine.set_logsource_extractor(extractor);
 
         let stats = engine
@@ -101,7 +95,7 @@ impl DetectionService {
         );
         tokio::spawn(async move { handler.run().await });
 
-        // Send the findings to a downstream Vector, if you configure one.
+        // Send the findings to a downstream Vector, if one is configured.
         if let Some(ref url) = self.config.output {
             self.run_downstream(url);
         } else {
@@ -138,9 +132,9 @@ impl DetectionService {
     }
 
     /// Starts a downstream Vector client that forwards the detection findings.
-    /// The client tries again with exponential backoff. Thus a short network
-    /// failure or a Vector restart does not stop the service. This is the same
-    /// as StrIEM's `DetectionService::run_downstream`.
+    /// The client retries with exponential backoff, so a brief network failure
+    /// or a Vector restart doesn't stop the service. This matches StrIEM's
+    /// `DetectionService::run_downstream`.
     fn run_downstream(&self, url: &str) {
         let url = url.to_string();
         let rx = self.events.subscribe();

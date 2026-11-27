@@ -19,7 +19,8 @@ export default function RulesTab() {
   const getColour = async (input: string): Promise<string> => {
     const hashBuffer = await window.crypto.subtle.digest("SHA-1", new TextEncoder().encode(input));
 
-    // ofsetting the hash just makes `aws cloudtrail` & `github audit` look nicer...
+    // Use bytes 2–4 of the hash instead of the first three; with this offset,
+    // `aws cloudtrail` and `github audit` get easily distinguished colors.
     const hashArray = Array.from(new Uint8Array(hashBuffer)).slice(2, 5);
     const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
     return `#${hashHex}`;
@@ -118,7 +119,6 @@ export default function RulesTab() {
     const file = event.target.files?.[0];
     if (!file) return;
 
-    // Validate file extension
     if (!file.name.endsWith('.yaml') && !file.name.endsWith('.yml')) {
       alert('Please upload a YAML file (.yaml or .yml)');
       return;
@@ -140,7 +140,7 @@ export default function RulesTab() {
       }
 
       alert('Rule uploaded successfully!');
-      loadRules(); // Reload rules
+      loadRules();
     } catch (err) {
       alert(`Failed to upload rule: ${err instanceof Error ? err.message : 'Unknown error'}`);
     } finally {

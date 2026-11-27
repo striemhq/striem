@@ -1,22 +1,20 @@
-//! An [`Event`] view that joins a log-data payload with a [`LogSource`] from a
-//! separate source.
+//! An [`Event`] view that pairs a log payload with a [`LogSource`] taken from
+//! elsewhere.
 //!
-//! In StrIEM's model, the event **body** (the raw vendor log) and its
-//! **logsource** are apart. The body is in `Event.data`. The logsource is in
-//! `Event.metadata["logsource"]`. rsigma is different. It gets the logsource
-//! from the *fields of the event that it evaluates*, with a
-//! [`ExtractLogSource`](rsigma_eval::ExtractLogSource) extractor. That extractor is
-//! the only way to rsigma's conflict-based (`logsource_compatible`) pruning. The
-//! plain `Event::data` does not carry `product`, `service`, and the others.
+//! In StrIEM, an event's **body** (the raw vendor log) and its **logsource**
+//! are stored separately: the body in `Event.data`, the logsource in
+//! `Event.metadata["logsource"]`. rsigma instead gets the logsource through an
+//! [`ExtractLogSource`](rsigma_eval::ExtractLogSource) extractor run on the
+//! event it evaluates, and that extractor is the only way to turn on
+//! conflict-based (`logsource_compatible`) pruning. `Event::data` alone has no
+//! `product`, `service`, or other logsource fields.
 //!
-//! [`LogsourceEvent`] joins the two. It answers a field lookup for the reserved
-//! [`LS_PREFIX`] namespace from the given `LogSource`. Thus the extractor (which
-//! reads `__rsigma_ls.product` and the others) gets the metadata logsource. But
-//! **every other operation uses only the log data**. Thus keyword search, bloom
-//! pre-filter, timestamp extraction, and `to_json()` (for correlation storage
-//! and `include_event`) see only the vendor log. They never see the added
-//! logsource. Thus a `|keyword` rule cannot match by mistake on a logsource
-//! value such as `"windows"`.
+//! [`LogSourceEvent`] bridges the two. The extractor reads the attached
+//! `LogSource` (through `logsource_dim`), and **every other operation sees only
+//! the log data**: field lookups, keyword search, the bloom pre-filter,
+//! timestamp extraction, and `to_json()` (used for correlation storage and
+//! `include_event`). Keeping the logsource out of matching means a `|keyword`
+//! rule can't fire by accident on a logsource value such as `"windows"`.
 
 use std::borrow::Cow;
 
@@ -24,10 +22,10 @@ use rsigma_eval::event::{Event, EventValue, JsonEvent};
 use rsigma_parser::LogSource;
 use serde_json::Value;
 
-/// The reserved field-path prefix. The event shows the given logsource to the
-/// extractor under this prefix. No real Sigma rule uses it. Keyword search does
-/// not see it (see the module docs). Thus it cannot collide with the detection
-/// match, and it cannot leak into the detection match.
+/// The reserved field-path prefix for the logsource namespace
+/// (`__rsigma_ls.product` and so on). No real Sigma rule uses it, so it can't
+/// collide with a real field. Field lookups under it are currently disabled in
+/// `get_field`, so logsource values never reach detection matching.
 pub const LS_PREFIX: &str = "__rsigma_ls.";
 
 /// A log-data event with its associated [`LogSource`]
@@ -69,8 +67,7 @@ impl Event for LogSourceEvent<'_> {
     }
 
     fn any_string_value(&self, pred: &dyn Fn(&str) -> bool) -> bool {
-        // Use only the data. The logsource must not take part in the keyword
-        // match.
+        // Search only the data, so a keyword rule can't match the logsource.
         self.data.any_string_value(pred)
     }
 
@@ -79,8 +76,8 @@ impl Event for LogSourceEvent<'_> {
     }
 
     fn to_json(&self) -> Value {
-        // Correlation storage and `include_event` take the log body. They do
-        // not take the added logsource fields.
+        // Correlation storage and `include_event` get only the log body,
+        // without the logsource fields.
         self.data.to_json()
     }
 
@@ -92,15 +89,16 @@ impl Event for LogSourceEvent<'_> {
 /// Parses the logsource in an event's metadata into a [`LogSource`].
 ///
 /// StrIEM keeps it at `metadata["logsource"]` as an object, for example
-/// `{"product": "windows", "service": "sysmon"}`. An absent or bad entry gives
-/// an empty logsource. The engine treats an empty logsource as fail-open (every
-/// rule can run).
+/// `{"product": "windows", "service": "sysmon"}`. An absent or malformed entry
+/// yields an empty logsource, which the engine treats as fail-open: every rule
+/// can run.
 pub fn logsource_from_metadata(
     metadata: &std::collections::HashMap<String, Value>,
 ) -> LogSource {
-    // `rsigma_parser::LogSource` can only serialize. Thus make it by hand from
-    // the metadata object. A standard key uses its field. Any other string key
-    // becomes a custom dimension (the same as the `#[serde(flatten)]` shape).
+    // `rsigma_parser::LogSource` implements only `Serialize`, so build it by
+    // hand from the metadata object. Standard keys map to their fields; any
+    // other string key becomes a custom dimension (matching the
+    // `#[serde(flatten)]` shape).
     let Some(obj) = metadata.get("logsource").and_then(Value::as_object) else {
         return LogSource::default();
     };

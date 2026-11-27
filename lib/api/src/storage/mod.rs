@@ -9,11 +9,11 @@
 //! The backends:
 //! - [`clickhouse::Clickhouse`] reads the `striem_ocsf` table that the
 //!   ClickHouse destination writes.
-//! - [`athena::Athena`] is a stub. It saves its settings, but each read gives
-//!   `501 Not Implemented`.
+//! - [`athena::Athena`] is a stub. It saves its settings, but each read
+//!   returns `501 Not Implemented`.
 //!
 //! The routes:
-//! - `GET /api/1/storage` gives the active storage, with no secrets.
+//! - `GET /api/1/storage` returns the active storage, without secrets.
 //! - `PUT /api/1/storage/{type}` sets the active storage. If the new storage
 //!   has the same type as the old one, an omitted secret (for example, the
 //!   password) keeps its old value.
@@ -40,41 +40,43 @@ use crate::data::StrIEMData;
 /// A storage backend for the Explore and Alerts views.
 #[tonic::async_trait]
 pub(crate) trait Storage: StrIEMData {
-    /// The stable resource id. This is also the key for storage.
+    /// Returns the stable id that the API and the store use to find this
+    /// storage.
     fn id(&self) -> String;
 
-    /// The type name. The service uses it to save and rebuild this storage.
+    /// Returns the type name that the store saves, so the storage can be
+    /// rebuilt on load.
     fn typename(&self) -> String;
 
-    /// A clear name for the UI.
+    /// Returns the display name shown in the UI.
     fn name(&self) -> String {
         self.typename()
     }
 
-    /// The settings that the service needs to rebuild this storage. They can
-    /// hold secrets.
+    /// Returns the settings that the store saves, which are enough to rebuild
+    /// this storage. They can include secrets.
     fn settings(&self) -> Value;
 
-    /// The keys of [`settings`](Self::settings) that hold secrets. The API does
-    /// not show them.
+    /// Returns the keys of [`settings`](Self::settings) that hold secrets,
+    /// which the API leaves out of its responses.
     fn secret_keys(&self) -> &'static [&'static str] {
         &[]
     }
 
-    /// Tells if the backend can read data. A stub gives `false`.
+    /// Returns whether the backend can read data. A stub returns `false`.
     fn implemented(&self) -> bool {
         true
     }
 
-    /// Checks that the backend is available. A failure does not prevent the
-    /// save of the storage. The API gives it to the caller as a warning.
+    /// Checks that the backend is reachable. A failure doesn't block saving the
+    /// storage; the API returns it to the caller as a warning.
     async fn check(&self) -> Result<()> {
         Ok(())
     }
 }
 
-/// The settings to show in the API: each secret is removed, and
-/// `<key>_set` tells if it has a value.
+/// Returns the settings for the API: secrets are removed, and `<key>_set` says
+/// whether each secret has a value.
 fn public_settings(storage: &dyn Storage) -> Value {
     let mut settings = storage.settings();
     if let Some(map) = settings.as_object_mut() {
@@ -88,8 +90,8 @@ fn public_settings(storage: &dyn Storage) -> Value {
     settings
 }
 
-/// Copies each secret of `old` into `config` when `config` does not give it.
-/// Thus a client can change the other settings without the secret.
+/// Copies each secret from `old` into `config` when `config` omits it, so a
+/// client can change other settings without resending the secret.
 fn keep_secrets(config: &mut Value, old: &dyn Storage) {
     let old_settings = old.settings();
     let Some(map) = config.as_object_mut() else {
@@ -141,7 +143,7 @@ impl TryInto<Box<dyn Storage>> for ExistingStorage {
     }
 }
 
-/// The API view of a storage.
+/// Builds the JSON that the API returns for a storage.
 fn describe(storage: &dyn Storage) -> Value {
     json!({
         "configured": true,
@@ -178,8 +180,8 @@ async fn set_storage(
         .try_into()
         .map_err(|e: anyhow::Error| (StatusCode::BAD_REQUEST, e.to_string()))?;
 
-    // A backend that is not available yet is not an error: the storage is
-    // saved, and the caller gets a warning.
+    // Save the storage even if the backend isn't reachable yet, and return the
+    // problem as a warning.
     let warning = storage.check().await.err().map(|e| e.to_string());
     if let Some(warning) = &warning {
         log::warn!(
@@ -281,7 +283,7 @@ mod tests {
         assert_eq!(config["password"], "secret");
         assert_eq!(config["endpoint"], "http://new:8123");
 
-        // A given secret replaces the old one.
+        // A secret in the request replaces the saved one.
         let mut config = json!({ "endpoint": "http://new:8123", "password": "other" });
         keep_secrets(&mut config, old.as_ref());
         assert_eq!(config["password"], "other");

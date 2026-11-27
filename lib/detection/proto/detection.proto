@@ -2,9 +2,9 @@ syntax = "proto3";
 
 // Administration protocol for the StrIEM detection microservice.
 //
-// The protocol sends rules as JSON strings. Thus the detection engine keeps the
-// single source of truth for the shape of a rule (Sigma -> serde_json). The API
-// service is a thin proxy. It sends these payloads to and from its HTTP clients.
+// Rules travel as JSON strings, so only the detection engine defines a rule's
+// shape (Sigma -> serde_json), and the API service passes the payloads between
+// its HTTP clients and this service without parsing them.
 package striem.detection.v1;
 
 service SigmaCollection {
@@ -14,7 +14,7 @@ service SigmaCollection {
   rpc Get(GetRequest) returns (RuleResponse);
   // Adds a new rule from raw Sigma YAML.
   rpc Create(CreateRequest) returns (CreateResponse);
-  // Enables or disables a rule that exists.
+  // Enables or disables an existing rule.
   rpc SetEnabled(SetEnabledRequest) returns (RuleResponse);
 }
 

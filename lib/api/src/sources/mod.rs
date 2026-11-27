@@ -24,7 +24,7 @@ pub enum SourceType {
 }
 
 impl SourceType {
-    /// The name in the API (`/api/1/sources/{type}`).
+    /// Returns the name used in the API path (`/api/1/sources/{type}`).
     fn api_name(&self) -> &str {
         match self {
             SourceType::Http => "http",
@@ -54,7 +54,8 @@ impl<'de> Deserialize<'de> for SourceType {
     }
 }
 
-/// The name in the saved store, and by default in the Vector component ids.
+/// Formats the name saved in the store, which is also the default name in
+/// component ids.
 impl Display for SourceType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
@@ -64,9 +65,9 @@ impl Display for SourceType {
     }
 }
 
-/// The Sigma logsource taxonomy of a source. The service puts it into the event
-/// metadata. Thus a detection rule can apply to only the correct product or
-/// service.
+/// The Sigma logsource taxonomy of a source. The service adds it to each
+/// event's metadata, so the detection service can skip rules written for other
+/// products or services.
 #[derive(Default)]
 pub struct Logsource {
     pub vendor: Option<String>,
@@ -90,17 +91,16 @@ impl Logsource {
     }
 }
 
-/// A data source. It sets its own Sigma taxonomy, its Vector `source`
-/// configuration, and the `transform`s that normalize events into OCSF.
+/// A data source. It defines its Sigma taxonomy, its Vector `source` config,
+/// and the transforms that normalize its events to OCSF.
 ///
-/// Each source adds a chain of components. The last node of the chain is
-/// `ocsf-<type>_<id>` (see [`Source::output`]). [`Source::pipeline`] makes these
-/// components. The default implementation builds the standard
-/// `source -> [pre ->] logsource -> ocsf` chain.
+/// Each source adds a chain of components that ends at `ocsf-<type>_<id>`
+/// (see [`Source::output`]); the default [`Source::pipeline`] builds the
+/// standard `source -> [pre ->] logsource -> ocsf` chain.
 pub trait Source: Send + Sync {
     fn id(&self) -> String;
 
-    /// The Vector source type.
+    /// Returns the Vector source type.
     fn sourcetype(&self) -> SourceType;
 
     /// The type name in the Vector component ids (`source-<name>_<id>`). By
@@ -109,78 +109,76 @@ pub trait Source: Send + Sync {
         self.sourcetype().to_string()
     }
 
-    /// The [product](products) that the events come from, if the source is
-    /// for one.
+    /// Returns the [product](products) the events come from, if any.
     fn product(&self) -> Option<String> {
         None
     }
 
-    /// The product's delivery that the source uses.
+    /// Returns the product delivery that this source uses, if any.
     fn delivery(&self) -> Option<String> {
         None
     }
 
-    /// A clear name.
+    /// Returns the display name shown in the UI.
     fn name(&self) -> String {
         self.sourcetype().to_string()
     }
 
-    /// The Sigma logsource taxonomy of this source.
+    /// Returns the Sigma logsource taxonomy of this source.
     fn logsource(&self) -> Logsource {
         Logsource::default()
     }
 
-    /// The configuration that the service saves. By default it is also the
-    /// Vector source component (see [`Source::vector_component`]).
+    /// Returns the configuration that the store saves. By default, it's also
+    /// the Vector source component (see [`Source::vector_component`]).
     fn config(&self) -> &dyn es::Serialize;
 
-    /// The configuration to show in the API. A source with secrets hides them.
+    /// Returns the configuration for the API, with secrets redacted.
     fn public_config(&self) -> anyhow::Result<Value> {
         Ok(serde_json::to_value(self.config())?)
     }
 
-    /// The named output of the source component that has the logs. `None`
-    /// reads the default output.
+    /// Returns the named output that carries the logs, or `None` for the
+    /// default output.
     fn source_output(&self) -> Option<String> {
         None
     }
 
-    /// The Vector source component.
+    /// Builds the Vector source component.
     fn vector_component(&self) -> anyhow::Result<Component> {
         component(self.config())
     }
 
-    /// The transform that normalizes the tagged events to OCSF: the source's
-    /// own VRL.
+    /// Builds the transform that normalizes the tagged events to OCSF with the
+    /// source's own VRL.
     fn normalize(&self, ctx: &RenderCtx) -> Transform;
 
-    /// An optional preprocessing transform. It comes between the raw source and
-    /// the logsource-tag step. The standard pipeline connects its input to the
-    /// source.
+    /// Returns an optional transform that runs between the raw source and the
+    /// logsource tag. The standard pipeline wires its input to the source.
     fn preprocess(&self) -> Option<Transform> {
         None
     }
 
-    /// The node where downstream consumers read this source's normalized OCSF
+    /// Returns the id of the node that emits this source's normalized OCSF
     /// events: `ocsf-<type>_<id>`.
     fn output(&self) -> String {
         naming::ocsf(self.component_type(), &self.id())
     }
 
-    /// The Vector components that this source adds to the graph.
+    /// Builds the Vector components that this source adds to the config.
     fn pipeline(&self, ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
         standard_pipeline(self, ctx)
     }
 }
 
-/// The VRL that tags an event with its source id and its Sigma logsource.
+/// Builds the VRL that tags an event with its source id and Sigma logsource.
 fn logsource_meta(source_id: &str, logsource: &Logsource) -> String {
     let sigma = json!({ "logsource": logsource.to_map() });
     format!("%source_id = \"{}\"\n%sigma = {}\n", source_id, sigma)
 }
 
-/// Builds the standard `source -> [pre ->] logsource -> ocsf` chain. Every
-/// source that inputs through its own Vector source component uses this chain.
+/// Builds the standard `source -> [pre ->] logsource -> ocsf` chain, which
+/// every source with its own Vector source component uses.
 fn standard_pipeline<S: Source + ?Sized>(src: &S, ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
     let sourcetype = src.component_type();
     let id = src.id();
@@ -238,9 +236,9 @@ impl TryInto<Box<dyn Source>> for ExistingSource {
                 id,
                 config: serde_json::from_value(config).map_err(|e| anyhow::anyhow!(e))?,
             })),
-            // A Vector source from the catalog. The options are checked again,
-            // so a source that a newer catalog does not accept is skipped, not
-            // given to Vector.
+            // A Vector source from the catalog. Validate the options again on
+            // load, so a source that the current catalog rejects is skipped
+            // instead of breaking Vector's whole config.
             kind if catalog::spec(kind).is_some() => Ok(Box::new(generic::GenericSource::new(
                 kind.to_string(),
                 id,
@@ -377,8 +375,8 @@ async fn add_source(
     })))
 }
 
-/// The catalog of Vector source types that the UI can configure, with the
-/// [products] (`products`, `categories`).
+/// Returns the catalog of Vector source types that the UI can configure, plus
+/// the [products] (`products`, `categories`).
 async fn get_catalog() -> impl axum::response::IntoResponse {
     static BODY: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     let body = BODY.get_or_init(|| {
@@ -432,7 +430,7 @@ fn http_pipeline_terminates_at_ocsf_node() {
     assert_eq!(source.output(), "ocsf-http_server_test_http");
     assert!(pipeline.transforms.contains_key(&source.output()));
 
-    // ...and all the HTTP sources share one listener, which removes duplicates.
+    // ...and the HTTP sources share one listener.
     assert!(pipeline.sources.contains_key(http::HTTP_LISTENER));
 }
 
@@ -501,7 +499,7 @@ fn merged_graph_dedupes_http_listener_and_serializes() {
         "{okta_source}"
     );
 
-    // The full document goes to TOML and back with no change.
+    // The rendered config survives a TOML round trip unchanged.
     let rendered = toml::to_string(&cfg).unwrap();
     toml::from_str::<toml::Value>(&rendered).unwrap();
     println!("{}", rendered);

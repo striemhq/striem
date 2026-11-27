@@ -5,8 +5,8 @@ Usage:
     python3 scripts/gen_vector_sinks.py <vector>/website/data/docs.json \\
         > lib/api/src/sinks/catalog.json
 
-The same node format, shared groups and `basic` flags as the source catalog
-(see gen_vector_sources.py, which this script reuses). The catalog has one
+Uses the same node format, shared groups and `basic` flags as the source
+catalog (see gen_vector_sources.py, which this script reuses). The catalog has one
 entry for each Vector sink that accepts logs, except the ones StrIEM has its
 own destinations for (EXISTING) and the ones that make no sense here
 (EXCLUDED). The `inputs` option is left out: StrIEM sets it.
@@ -20,8 +20,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gen_vector_sources as common  # noqa: E402
 
-# Vector sinks that StrIEM has its own destinations for. Their record type
-# names are taken by those destinations.
+# Vector sinks that StrIEM has its own destinations for. Those destinations
+# already use these sink type names as their stored type names.
 EXISTING = {
     "file": "StrIEM's Local Files destination (parquet, one file set per OCSF class)",
     "clickhouse": "StrIEM's ClickHouse destination (creates the table Explore reads)",

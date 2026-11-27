@@ -65,7 +65,8 @@ impl fmt::Display for Type {
     }
 }
 
-/// An SQL identifier, always quoted (OCSF has names like `type` and `desc`).
+/// Quotes an SQL identifier. Every identifier is quoted, because OCSF has
+/// names like `type` and `desc`.
 pub fn quote_ident(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
@@ -79,7 +80,7 @@ pub struct ClassSchema {
 }
 
 impl ClassSchema {
-    /// The whole row as one `STRUCT` type, to cast an event to.
+    /// Returns the whole row as one `STRUCT` type, for casting an event.
     pub fn row_type(&self) -> Type {
         Type::Struct(self.columns.clone())
     }

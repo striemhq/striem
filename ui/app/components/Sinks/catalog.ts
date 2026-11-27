@@ -4,7 +4,7 @@
  * - `sinks`: the Vector sink types, generated from Vector's docs by
  *   scripts/gen_vector_sinks.py, in the same node format as the source
  *   catalog (see Sources/catalog.ts). Vector's `file` and `clickhouse` sinks
- *   are left out: StrIEM has its own.
+ *   are left out, because StrIEM's own destinations replace them.
  * - `products`: the services that events or alerts go to (Slack, Splunk, an
  *   S3 archive, ...), generated from products/sinks/*.toml by
  *   `scripts/gen_products.py --kind sinks`, for this category only.
@@ -21,7 +21,7 @@ export interface SinkSpec {
   options: Record<string, OptionNode>;
 }
 
-/** A value that a delivery's VRL names as `{{name}}`. */
+/** A value for a `{{name}}` placeholder in a delivery's VRL. */
 export interface Param {
   name: string;
   title: string;
@@ -76,12 +76,12 @@ export function fetchSinkCatalog(category: SinkCategory): Promise<SinkCatalog> {
   return cached[category]!;
 }
 
-/** A label for a sink type: built-in or catalog title, or the type. */
+/** Returns a label for a sink type: built-in or catalog title, or the type. */
 export function sinkTypeLabel(type: string, catalog: SinkCatalog | null): string {
   return catalog?.builtin[type] ?? catalog?.sinks[type]?.title ?? type;
 }
 
-/** The label of a saved sink: its product's title, else its type's. */
+/** Returns the label of a saved sink: its product's title, else its type's. */
 export function sinkLabel(
   sink: { sinktype?: string; product?: string | null },
   catalog: SinkCatalog | null,

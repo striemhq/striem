@@ -1,13 +1,11 @@
 //! Read access to the stored event data.
 //!
-//! The API does not read the stored data itself. [`StrIEMData`] is the trait
-//! for the endpoints that show that data: the alerts list, the alert detail,
-//! and the live search. A backend implements the trait. The API calls it
-//! through `ApiState::data`.
-//!
-//! A configured [`Storage`](crate::storage::Storage) backend implements the
-//! trait. With no storage, the API uses [`NoData`]: the endpoints answer with
-//! empty results, and the live search says that no storage is configured.
+//! The alerts list, the alert detail, and live search read stored events
+//! through the [`StrIEMData`] trait (via `ApiState::data`), so the endpoints
+//! don't depend on any one backend. Each configured
+//! [`Storage`](crate::storage::Storage) implements it. With no storage, the API
+//! uses [`NoData`]: the list endpoints return empty results, and live search
+//! returns an error saying that no storage is configured.
 
 use std::collections::HashMap;
 
@@ -23,15 +21,15 @@ pub struct Alert {
     pub time: String,
     pub severity: String,
     pub title: String,
-    /// Other fields for the UI. For example, `_file` tells the detail view
-    /// where the full finding is.
+    /// Extra fields for the UI, such as `_file`, which tells the detail view
+    /// where to read the full finding.
     #[serde(flatten)]
     pub extra: HashMap<String, Value>,
 }
 
-/// The error of a stub method: the operation has no backend. An endpoint
-/// answers it with `501 Not Implemented`. A backend error is not this type, so
-/// it stays a `500`. The text is the full message for the caller.
+/// Returned by a default method when no backend implements the operation.
+/// Endpoints map it to `501 Not Implemented`; any other backend error stays a
+/// `500`. The message goes to the caller as is.
 #[derive(Debug)]
 pub(crate) struct Unavailable(pub &'static str);
 
@@ -43,7 +41,7 @@ impl std::fmt::Display for Unavailable {
 
 impl std::error::Error for Unavailable {}
 
-/// The HTTP status for an error from a [`StrIEMData`] method:
+/// Returns the HTTP status for an error from a [`StrIEMData`] method:
 /// `501 Not Implemented` for [`Unavailable`], else `500`.
 pub(crate) fn error_status(e: &anyhow::Error) -> axum::http::StatusCode {
     if e.is::<Unavailable>() {
@@ -53,13 +51,13 @@ pub(crate) fn error_status(e: &anyhow::Error) -> axum::http::StatusCode {
     }
 }
 
-/// The data source for the alert and live-search endpoints.
+/// Reads stored events for the alert and live-search endpoints.
 #[tonic::async_trait]
 pub(crate) trait StrIEMData: Send + Sync {
     /// Lists the newest alerts in the time range `start..=end`, at most `limit`
     /// of them, newest first.
     ///
-    /// Stub: gives an empty list.
+    /// Default: returns an empty list.
     async fn list_alerts(
         &self,
         _start: DateTime<Utc>,
@@ -70,18 +68,18 @@ pub(crate) trait StrIEMData: Send + Sync {
     }
 
     /// Gets the full finding of one alert, as JSON. `file` is the `_file` hint
-    /// from the alerts list, if the caller has it. Gives `None` when there is no
+    /// from the alerts list, if the caller has it. Returns `None` when there is no
     /// alert with this id.
     ///
-    /// Stub: gives `None`.
+    /// Default: returns `None`.
     async fn get_alert(&self, _id: &str, _file: Option<&str>) -> Result<Option<Value>> {
         Ok(None)
     }
 
-    /// Runs a live-search query, and gives at most `limit` rows as a JSON
+    /// Runs a live-search query and returns at most `limit` rows as a JSON
     /// array.
     ///
-    /// Stub: gives an error, because there is no search backend.
+    /// Default: returns an error, because there is no search backend.
     async fn search(&self, _query: &str, _limit: usize) -> Result<Value> {
         Err(Unavailable("live search is not available").into())
     }

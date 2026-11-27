@@ -1,12 +1,10 @@
 //! OCSF Detection Finding construction.
 //!
-//! This module changes an rsigma [`EvaluationResult`] (detection or correlation)
-//! into an OCSF `Detection Finding` event (class_uid 2004). The shape is the
-//! same as the one that StrIEM's `detection` service makes. The input is not the
-//! same as StrIEM's. rsigma carries the matched-rule metadata on the flat
-//! [`RuleHeader`] (`rule_title`, `rule_id`, `level`, `tags`) and the match body.
-//! It does not carry a full `SigmaRule`. Thus this module reads from the result
-//! header.
+//! Converts an rsigma [`EvaluationResult`] (detection or correlation) into an
+//! OCSF `Detection Finding` (class_uid 2004), in the same shape that StrIEM's
+//! `detection` service produces. The input differs: rsigma returns the flat
+//! [`RuleHeader`] (`rule_title`, `rule_id`, `level`, `tags`) and the match body
+//! instead of a full `SigmaRule`, so the finding is built from the header.
 //! 
 
 use rsigma_eval::{EvaluationResult, ResultBody, RuleHeader};
@@ -30,8 +28,8 @@ pub fn result_to_ocsf(
     ocsf["metadata"]["uid"] = json!(finding_uid);
     ocsf["metadata"]["correlation_uid"] = json!(correlation_uid);
 
-    // Add the match evidence. Thus a downstream consumer can see why the rule
-    // fired, and does not run the rule again.
+    // Include the match evidence, so a downstream consumer can see why the rule
+    // fired without re-running it.
     match &result.body {
         ResultBody::Detection(d) => {
             ocsf["finding_info"]["kind"] = json!("detection");
@@ -66,7 +64,7 @@ pub fn result_to_ocsf(
     ocsf
 }
 
-/// The shared OCSF Detection Finding base. The function fills it from the rule
+/// Builds the Detection Finding fields that every result shares, from the rule
 /// metadata.
 fn base_finding(header: &RuleHeader) -> Value {
     let mut ocsf = json!({
@@ -112,7 +110,7 @@ fn base_finding(header: &RuleHeader) -> Value {
     ocsf
 }
 
-/// Changes an rsigma [`Level`] to the OCSF `severity` and `severity_id` pair.
+/// Maps an rsigma [`Level`] to the OCSF `severity` and `severity_id` pair.
 fn severity_for(level: Level) -> (&'static str, u8) {
     match level {
         Level::Informational => ("Informational", 1),
@@ -126,8 +124,8 @@ fn severity_for(level: Level) -> (&'static str, u8) {
 /// Makes the OCSF `attacks` array from the Sigma `attack.*` tags.
 ///
 /// An `attack.t<id>` tag becomes a technique or sub-technique ref. A known
-/// `attack.<tactic>` tag becomes a tactic ref. This function gives `None` when
-/// there are no ATT&CK tags. It comes from StrIEM's `get_ocsf_attacks`.
+/// `attack.<tactic>` tag becomes a tactic ref. Returns `None` when there are no
+/// ATT&CK tags. Ported from StrIEM's `get_ocsf_attacks`.
 fn attacks_from_tags(tags: &[String]) -> Option<Vec<Value>> {
     let (techniques, other): (Vec<&String>, Vec<&String>) =
         tags.iter().partition(|tag| tag.starts_with("attack.t"));
@@ -157,7 +155,7 @@ fn attacks_from_tags(tags: &[String]) -> Option<Vec<Value>> {
     }
 }
 
-/// Changes a Sigma ATT&CK tactic slug to its OCSF tactic ref.
+/// Maps a Sigma ATT&CK tactic slug to its OCSF tactic ref.
 fn tactic_for(slug: &str) -> Option<Value> {
     let (uid, name) = match slug {
         "initial-access" => ("TA0001", "Initial Access"),

@@ -81,8 +81,8 @@ export interface Product {
 
 /**
  * What the option helpers and the option form need: the shared option groups
- * that `$ref`s point to. The source catalog and the sink catalog
- * (Sinks/catalog.ts) both are one.
+ * that `$ref`s point to. Both the source catalog and the sink catalog
+ * (Sinks/catalog.ts) implement this interface.
  */
 export interface OptionCatalog {
   vector_version?: string;
@@ -125,7 +125,7 @@ export function resolve(node: OptionNode, catalog: OptionCatalog): OptionNode {
   return { ...group, ...own };
 }
 
-/** Tells if a value counts as unset. */
+/** Returns whether a value counts as unset. */
 export function isUnset(value: unknown): boolean {
   if (value === undefined || value === null || value === "") return true;
   if (Array.isArray(value)) return value.length === 0;
@@ -134,7 +134,7 @@ export function isUnset(value: unknown): boolean {
 }
 
 /**
- * Tells if an option applies, from its `relevant_when` condition
+ * Returns whether an option applies, from its `relevant_when` condition
  * (`key = "value"` clauses joined by `or`). An unset sibling uses its default.
  * This is the same rule as the API's validator.
  */
@@ -154,7 +154,7 @@ export function isRelevant(
   });
 }
 
-/** The variant of a union that a value uses: the first whose required options are all set. */
+/** Returns the union variant that a value uses: the first whose required options are all set. */
 export function pickVariant(node: OptionNode, value: Values): string | undefined {
   const variants = Object.entries(node.variants ?? {});
   const withRequired = variants.filter(([, v]) => Object.values(v.options).some((o) => o.required));
@@ -193,13 +193,13 @@ function cleanValue(node: OptionNode, value: unknown, catalog: OptionCatalog): u
   return node.options ? clean(node.options, value as Values, catalog) : value;
 }
 
-/** A label for a source type: the catalog title, or the type. */
+/** Returns a label for a source type: the catalog title, or the type. */
 export function sourceTypeLabel(type: string, catalog: Catalog | null): string {
   if (type === HTTP_TRANSPORT || type === "http_server") return "HTTP";
   return catalog?.sources[type]?.title ?? type;
 }
 
-/** The label of a saved source: its product's title, else its transport's. */
+/** Returns the label of a saved source: its product's title, else its transport's. */
 export function sourceLabel(
   source: { sourcetype?: string; product?: string | null },
   catalog: Catalog | null,
@@ -208,7 +208,7 @@ export function sourceLabel(
   return product?.title ?? sourceTypeLabel(source.sourcetype ?? "", catalog);
 }
 
-/** The OCSF mapping of a product's delivery, if there is one. */
+/** Returns the OCSF mapping of a product's delivery, if there is one. */
 export function deliveryVrl(product: Product | undefined, delivery: Delivery | undefined): string | undefined {
   return delivery?.vrl ?? product?.vrl ?? undefined;
 }
@@ -237,7 +237,7 @@ export function setPath(values: Values, path: string, value: unknown): Values {
   return { ...values, [head]: setPath(child, rest.join("."), value) };
 }
 
-/** The options with a delivery's preset applied. The preset wins. */
+/** Returns the options with a delivery's preset applied over them. */
 export function applyPreset(values: Values, preset: Record<string, unknown> | undefined): Values {
   return Object.entries(preset ?? {}).reduce((out, [path, value]) => setPath(out, path, value), values);
 }
@@ -254,14 +254,14 @@ export interface View {
   hidden?: string[];
 }
 
-/** Whether `name` shows in basic mode at this level. */
+/** Returns whether `name` shows in basic mode at this level. */
 export function isBasic(name: string, node: OptionNode, basic: string[] | undefined): boolean {
   if (node.required) return true;
   if (!basic) return !!node.basic;
   return basic.some((p) => p === name || p.startsWith(`${name}.`));
 }
 
-/** The view of the fields inside the option `name`. */
+/** Returns the view for the fields inside the option `name`. */
 export function childView(view: View, name: string): View {
   const under = (list?: string[]) => {
     const nested = (list ?? []).filter((p) => p.startsWith(`${name}.`)).map((p) => p.slice(name.length + 1));
@@ -271,10 +271,10 @@ export function childView(view: View, name: string): View {
 }
 
 /**
- * Whether the user must still fill the required option `name`: it is not
- * hidden (preset), and if it is an object, some required option inside it is
- * that applies is still not hidden. A required `encoding` whose `codec` a
- * product presets needs nothing more.
+ * Returns whether the user still has to fill in the required option `name`:
+ * it isn't hidden by a preset, and, if it's an object with hidden fields, at
+ * least one required option inside it applies and isn't hidden. For example,
+ * a required `encoding` whose `codec` a product presets needs nothing more.
  */
 export function stillRequired(
   name: string,
@@ -321,7 +321,7 @@ export function terms(texts: string[]): string[] {
   return [...out];
 }
 
-/** Every query word is the start of a term, or the whole query (without spaces) is. */
+/** Returns whether every query word starts some term, or the whole query (without spaces) does. */
 export function matches(query: string, haystack: string[]): boolean {
   const words = tokens(query);
   if (words.length === 0) return true;
@@ -359,7 +359,7 @@ export function search(catalog: Catalog, query: string): { products: SearchResul
   return { products, transports };
 }
 
-/** 0 when the title starts with the query, else 1. */
+/** Ranks a result: 0 when the title starts with the query, else 1. */
 export function rank(query: string, title: string): number {
   const q = tokens(query).join("");
   return q && tokens(title).join("").startsWith(q) ? 0 : 1;

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Catalog, Delivery, Product, SourceSpec, Values, deliveryVrl } from "./catalog";
 import { ObjectFields } from "./OptionField";
 
-/** What the form edits for a Vector source from the catalog. */
+/** The state that the form edits for a Vector source from the catalog. */
 export interface VectorSourceState {
   name: string;
   logsource: { vendor: string; product: string; service: string };

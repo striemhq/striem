@@ -40,7 +40,7 @@ mark the fields of each variant as required.
 
 Each option that the form shows in basic mode has `"basic": true` (see
 `mark_basic`). Required options are always basic. A source in BASIC lists its
-basic options by hand; any other option is basic unless ADVANCED_* says not.
+basic options by hand; any other option is basic unless an ADVANCED_* rule marks it advanced.
 Vector's docs have no usable signal for this: no source option is marked
 `common`.
 """
@@ -124,7 +124,7 @@ ADVANCED_PATTERNS = [
 
 
 def heuristic_basic(name, node):
-    """The default for an option with no BASIC entry."""
+    """Decides whether an option with no BASIC entry is basic."""
     if node.get("required"):
         return True
     if node.get("relevant_when"):
@@ -269,7 +269,7 @@ def convert_options(options):
 
 
 def structure(node):
-    """The node without its prose, to compare two options."""
+    """Returns the node without its prose, so two options can be compared by shape."""
     if isinstance(node, dict):
         return {k: structure(v) for k, v in node.items() if k not in ("description", "example")}
     if isinstance(node, list):
@@ -286,7 +286,7 @@ def source_description(src, name):
 
 
 def group_name(option, sources, taken):
-    """A name for a shared option group: `aws_auth` when all its sources are
+    """Returns a name for a shared option group: `aws_auth` when all its sources are
     AWS sources, else the option name, made unique with the first source."""
     prefixes = {s.split("_")[0] for s in sources}
     base = f"{prefixes.pop()}_{option}" if len(prefixes) == 1 else option
@@ -322,8 +322,8 @@ def aws_auth(flat):
 
 
 def share_and_mark(components, basic, kind):
-    """Moves each top-level option group that two or more components share to
-    the shared groups (gives them), and sets the `basic` flags. `components`
+    """Moves each top-level option group that two or more components share into
+    the shared groups, returns those groups, and sets the `basic` flags. `components`
     maps a name to `{"options": ...}`; `basic` is that kind's BASIC table.
     Also used by gen_vector_sinks.py."""
     by_structure = collections.defaultdict(list)
@@ -334,7 +334,8 @@ def share_and_mark(components, basic, kind):
 
     shared = {}
     taken = set()
-    # The largest group of an option name gets the plain name.
+    # When several shared groups have the same option name, the largest keeps
+    # the plain name.
     for (option, _), users in sorted(by_structure.items(), key=lambda kv: (kv[0][0], -len(kv[1]))):
         if len(users) < 2:
             continue

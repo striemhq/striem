@@ -2,7 +2,7 @@
 
 **Streaming Intelligence and Event Management**
 
-StrIEM is an open-source Security Information and Event Management (SIEM) platform built on [Vector](https://vector.dev), the high-performance observability data pipeline. It provides real-time Sigma rule detection on streaming security data, automatic normalization to the [Open Cybersecurity Schema Framework (OCSF)](https://ocsf.io), and flexible storage options including local Parquet files or cloud security data lakes.
+StrIEM is an open-source Security Information and Event Management (SIEM) platform built on [Vector](https://vector.dev), the high-performance observability data pipeline. It provides real-time Sigma rule detection on streaming security data, automatic normalization to the [Open Cybersecurity Schema Framework (OCSF)](https://ocsf.io), and storage options including local Parquet files or cloud security data lakes.
 
 ![StrIEM Screenshot - Sigma rules tab](https://striem-oss-docs.s3.us-east-1.amazonaws.com/readme/sigmarules.png)
 
@@ -10,14 +10,14 @@ StrIEM is an open-source Security Information and Event Management (SIEM) platfo
 
 - **Real-time Sigma Detection**: Evaluate [Sigma rules](https://github.com/SigmaHQ/sigma) on streaming data with millisecond latency
 - **OCSF Normalization**: Automatic transformation of security logs to OCSF standard schema
-- **High Performance**: Built on Vector's Rust-based pipeline for maximum throughput
+- **Vector-based**: Built on Vector's Rust pipeline
 - **Flexible Storage**: 
   - Local Parquet files for cost-effective storage
   - Direct integration with S3, Snowflake, and other data lakes
 - **SQL Querying**: Built-in DuckDB integration for fast SQL queries on stored data
 - **Management UI**: Web interface for managing sources, viewing alerts, and querying data
 - **Multi-Source Support**: AWS CloudTrail, Okta, GitHub, Google Cloud, and more
-- **Extensible Architecture**: Easily add new data sources and custom OCSF remaps
+- **Extensible Architecture**: Add data sources and custom OCSF remaps without code changes
 - **MCP Integration**: Trigger alert actions using Model Context Protocol (MCP) tools
 
 *Please file Github issues for feature requests*
@@ -363,7 +363,7 @@ services:
 
 ## Security Considerations
 
-- **Authentication**: Currently no built-in authentication (use reverse proxy)
+- **Authentication**: StrIEM has no built-in authentication yet; run it behind a reverse proxy that authenticates users
 - **API Keys**: Secure source credentials in environment variables
 - **Network**: Run on internal networks or behind VPN
 - **Data**: Parquet files contain sensitive security logs - secure storage appropriately

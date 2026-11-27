@@ -1,9 +1,9 @@
-//! Vector output sinks. There are two types. A **destination** keeps the
-//! OCSF event stream. A **notification** sends `alerts`. Both types are a
-//! [`Sink`]. The service saves them in the `sinks` table. [`SinkCategory`]
-//! shows the type of each sink.
+//! Vector output sinks, in two categories: a **destination** stores the OCSF
+//! event stream, and a **notification** sends the `alerts` stream to people.
+//! Both implement [`Sink`], are saved in the `sinks` table, and report their
+//! category as a [`SinkCategory`].
 //!
-//! As for sources, a sink is either one of StrIEM's own (the Local Files and
+//! As with sources, a sink is either one of StrIEM's own (the Local Files and
 //! ClickHouse destinations) or a [generic](generic) sink of any Vector sink
 //! type in the [catalog](catalog), optionally for a [product](products)
 //! (Slack, Splunk, an S3 archive, ...).
@@ -21,11 +21,12 @@ pub(crate) mod generic;
 pub mod notifications;
 pub(crate) mod products;
 
-/// The Vector input that the destination sinks keep: every normalized OCSF
-/// event.
+/// The Vector component that destinations read from: the stream of every
+/// normalized OCSF event.
 pub const OCSF_INPUT: &str = "final-ocsf";
-/// The Vector input that the notification sinks send: detection findings
-/// (class 2004). `vector::add_alerts` makes it, as a filter on [`OCSF_INPUT`].
+/// The Vector component that notifications read from: the detection findings
+/// (class 2004) in [`OCSF_INPUT`]. `vector::add_alerts` creates it as a filter
+/// on that stream.
 pub const ALERTS_INPUT: &str = "alerts";
 
 /// The type of a sink. This sets the UI section, the route namespace, and the
@@ -33,7 +34,7 @@ pub const ALERTS_INPUT: &str = "alerts";
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SinkCategory {
-    /// Keeps the OCSF event stream.
+    /// Stores the full OCSF event stream.
     #[default]
     Destination,
     /// Sends alerts.
@@ -51,7 +52,7 @@ impl SinkCategory {
 
 #[derive(Serialize, Default, Clone)]
 #[serde(rename_all = "snake_case")]
-#[allow(dead_code)] // Vector's values.
+#[allow(dead_code)] // Mirrors Vector's enum; StrIEM uses only some variants.
 pub enum Codec {
     #[default]
     Json,
@@ -66,13 +67,12 @@ pub struct Encoding {
     pub only_fields: Option<Vec<String>>,
 }
 
-/// The way that Vector's parquet encoder processes an event field that is not
-/// in the schema. `auto_infer` makes the schema from the batch, so it does not
-/// need a `schema_file`. This is the correct default for the mixed OCSF
-/// stream.
+/// Sets how Vector's Parquet encoder handles an event field that isn't in the
+/// schema. The default, `auto_infer`, builds the schema from each batch and
+/// needs no `schema_file`, which suits the mixed OCSF stream.
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "snake_case")]
-#[allow(dead_code)] // Vector's values.
+#[allow(dead_code)] // Mirrors Vector's enum; StrIEM uses only some variants.
 pub enum ParquetSchemaMode {
     Relaxed,
     Strict,
@@ -116,9 +116,8 @@ pub struct BasicAuth {
 pub enum SinkType {
     /// The local file sink (the Local Files / parquet destination).
     ///
-    /// Vector's schema needs the `encoding` field. But Vector ignores it after
-    /// you set `batch_encoding`. Vector then makes batches of events. It writes
-    /// them as columnar (Parquet) files.
+    /// Vector's config schema requires `encoding`, but Vector ignores it once
+    /// `batch_encoding` is set and writes each batch as a Parquet file.
     File {
         path: String,
         encoding: Encoding,
@@ -139,47 +138,48 @@ pub enum SinkType {
 }
 
 pub trait Sink: Send + Sync {
-    /// The stable resource id. This is also the key for storage.
+    /// Returns the stable id that the API and the store use to find this sink.
     fn id(&self) -> String;
 
-    /// Tells if this sink is a destination or a notification.
+    /// Returns whether this sink is a destination or a notification.
     fn category(&self) -> SinkCategory;
 
-    /// The type name. The service uses it to save and rebuild this sink: a
-    /// built-in type (`file`, `clickhouse`) or a catalog sink type.
+    /// Returns the type name that the store saves, so the sink can be rebuilt
+    /// on load: a built-in type (`file`, `clickhouse`) or a catalog sink type.
     fn typename(&self) -> String;
 
-    /// The name in the component ids (`sink-<name>_<id>`): the product, if the
-    /// sink is for one, else the type name.
+    /// Returns the name used in component ids (`sink-<name>_<id>`): the
+    /// product, if the sink has one, else the type name.
     fn component_type(&self) -> String {
         self.typename()
     }
 
-    /// The [product](products) that the sink is for, if any.
+    /// Returns the [product](products) that the sink is for, if any.
     fn product(&self) -> Option<String> {
         None
     }
 
-    /// The product's delivery that the sink uses.
+    /// Returns the product delivery that this sink uses, if any.
     fn delivery(&self) -> Option<String> {
         None
     }
 
-    /// A clear name for the UI list.
+    /// Returns the display name shown in the UI.
     fn name(&self) -> String {
         self.typename()
     }
 
-    /// The settings that the service needs to rebuild this sink from storage.
+    /// Returns the settings that the store saves, which are enough to rebuild
+    /// this sink.
     fn settings(&self) -> Value;
 
-    /// The settings for the API, with each secret replaced by
+    /// Returns the settings for the API, with each secret replaced by
     /// [`REDACTED`](crate::catalog::REDACTED).
     fn public_settings(&self) -> Value {
         self.settings()
     }
 
-    /// The Vector components that this sink adds to the graph.
+    /// Builds the Vector components that this sink adds to the config.
     fn pipeline(&self, ctx: &RenderCtx) -> anyhow::Result<Pipeline>;
 }
 
@@ -214,7 +214,7 @@ impl TryInto<Box<dyn Sink>> for ExistingSink {
     }
 }
 
-/// What the API gives for a sink.
+/// Builds the JSON that the API returns for a sink.
 fn describe(sink: &dyn Sink) -> Value {
     json!({
         "id": sink.id(),
@@ -226,7 +226,8 @@ fn describe(sink: &dyn Sink) -> Value {
     })
 }
 
-/// The shared list handler: the saved sinks in `category`.
+/// Lists the saved sinks in `category`. The destination and notification
+/// routes share this handler.
 pub(crate) async fn list_by_category(
     state: &ApiState,
     category: SinkCategory,
@@ -241,7 +242,8 @@ pub(crate) async fn list_by_category(
     )
 }
 
-/// The shared get handler for a sink id in a category.
+/// Returns the sink with `id`, or 404 if it isn't in `category`. Both sink
+/// routes share this handler.
 pub(crate) async fn get(
     state: &ApiState,
     category: SinkCategory,
@@ -260,7 +262,8 @@ pub(crate) async fn get(
         })
 }
 
-/// The shared delete handler for a sink id in a category.
+/// Deletes the sink with `id` from `category`. Both sink routes share this
+/// handler.
 pub(crate) async fn delete(
     state: &ApiState,
     category: SinkCategory,
@@ -307,8 +310,8 @@ pub(crate) fn build_generic(
     Ok(Box::new(sink))
 }
 
-/// The shared add handler. It saves the sink, adds it to the live state, and
-/// gives its id.
+/// Saves a new sink, adds it to the running state, and returns its id. Both
+/// sink routes share this handler.
 pub(crate) async fn add(
     state: &ApiState,
     sink: Box<dyn Sink>,
@@ -322,8 +325,8 @@ pub(crate) async fn add(
     Ok(id)
 }
 
-/// The sink catalog for the UI, with the products in `category` and the
-/// built-in types (`builtin`: type name -> title).
+/// Builds the sink catalog that the UI reads for `category`: its products and
+/// the built-in types (`builtin` maps a type name to its title).
 pub(crate) fn catalog_body(category: SinkCategory, builtin: &[(&str, &str)]) -> String {
     let mut body: Value = serde_json::from_str(catalog::catalog_json()).unwrap_or_default();
     let products = products::json(category);
@@ -372,9 +375,9 @@ mod tests {
             assert!(matches!(s.category(), SinkCategory::Destination));
             let pipeline = s.pipeline(&RenderCtx::default()).unwrap();
 
-            // Every destination keeps the OCSF stream. It reads the stream
-            // directly or through a transform that comes before it. (Local
-            // Files makes many sinks; Clickhouse remaps.)
+            // Every destination must read the OCSF stream, directly or
+            // through a transform in front of it. (Local Files fans out to
+            // many sinks; ClickHouse adds a remap first.)
             assert!(!pipeline.sinks.is_empty());
             assert!(
                 pipeline
@@ -389,7 +392,7 @@ mod tests {
             cfg.merge(pipeline);
         }
 
-        // The full document goes to TOML and back with no change.
+        // The rendered config survives a TOML round trip unchanged.
         let rendered = toml::to_string(&cfg).unwrap();
         toml::from_str::<toml::Value>(&rendered).unwrap();
     }
@@ -420,7 +423,8 @@ mod tests {
 
     #[test]
     fn local_file_fans_out_one_parquet_sink_per_ocsf_class() {
-        // The fan-out comes from JSON only. It does not read the filesystem.
+        // The fan-out is built from the embedded JSON, so this test needs no
+        // schema files on disk.
         let s = sink("file", "d1", json!({ "path": "/data/storage" }));
         let p = s.pipeline(&RenderCtx::default()).unwrap();
 
@@ -458,7 +462,7 @@ mod tests {
         // There is one sink for each route.
         assert_eq!(p.sinks.len(), routes.len());
 
-        // The full document goes to TOML and back with no change.
+        // The rendered config survives a TOML round trip unchanged.
         let mut cfg = VectorConfig::default();
         cfg.merge(p);
         let rendered = toml::to_string(&cfg).unwrap();

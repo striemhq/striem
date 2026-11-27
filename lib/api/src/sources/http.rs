@@ -6,13 +6,12 @@ use super::{Logsource, Source, SourceType, logsource_meta, products};
 use crate::graph::{Component, Pipeline, RenderCtx, Transform, naming};
 
 /// The Vector component id of the shared HTTP input listener. Vector allows only
-/// one `http_server` for each port. Thus every HTTP source uses this one
-/// listener. A source does not bind its own listener. Pipelines merge by
-/// component id. Thus each source that adds this key becomes one listener.
+/// one `http_server` per port, so every HTTP source routes from this one
+/// listener instead of binding its own. Each HTTP pipeline adds a component
+/// under this id, and the merge by id collapses them into one.
 pub const HTTP_LISTENER: &str = "source-http";
 
-/// The fallback listen address. The service uses it when you configure no HTTP
-/// input address.
+/// The listen address used when no HTTP input address is configured.
 const DEFAULT_HTTP_ADDRESS: &str = "0.0.0.0:8080";
 
 pub struct HttpRoute {
@@ -32,7 +31,7 @@ pub struct HttpConfig {
     /// The [product](products) that the events come from, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) product: Option<String>,
-    /// The product's delivery that this source uses.
+    /// The product delivery that this source uses, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) delivery: Option<String>,
 }
@@ -70,10 +69,9 @@ impl HttpRoute {
     }
 }
 
-/// The shared `http_server` listener. Some clients, for example GitHub webhooks,
-/// send JSON with no `content-type` header. Thus this function does not use
-/// Vector's JSON codec. In place of it, the function takes the raw body and
-/// parses it with VRL.
+/// Builds the shared `http_server` listener. Some clients, such as GitHub
+/// webhooks, send JSON without a `content-type` header, so the listener doesn't
+/// rely on Vector's JSON codec; it takes the raw body and parses it with VRL.
 fn http_listener(ctx: &RenderCtx) -> anyhow::Result<Component> {
     let address = ctx
         .http_address
@@ -122,7 +120,7 @@ impl Source for HttpRoute {
         self.config.delivery.clone()
     }
 
-    /// The user's VRL.
+    /// Maps events to OCSF with the VRL saved on the source.
     fn normalize(&self, _ctx: &RenderCtx) -> Transform {
         Transform::remap(self.config.vrl.clone())
     }
@@ -139,16 +137,14 @@ impl Source for HttpRoute {
         }
     }
 
-    /// An HTTP source does not bind its own listener. In place of this, each
-    /// source filters the shared listener by request path. Then it tags and
-    /// normalizes the events in the normal way:
-    /// `source-http -> route -> logsource -> ocsf`.
+    /// Filters the shared listener by request path, then tags and normalizes
+    /// the events as usual: `source-http -> route -> logsource -> ocsf`.
     fn pipeline(&self, ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
         let sourcetype = self.sourcetype();
         let id = self.id();
 
-        // The source id in the event metadata. It is not the same as the shared
-        // listener's component id.
+        // The source id that goes into the event metadata, which differs from
+        // the shared listener's component id.
         let source_id = naming::source(&sourcetype, &id);
         let route_id = format!("route-{}_{}", sourcetype, id);
         let logsource_id = naming::logsource(&sourcetype, &id);
@@ -156,8 +152,6 @@ impl Source for HttpRoute {
 
         let mut pipeline = Pipeline::default();
 
-        // The shared listener. The merge makes it one listener for all the HTTP
-        // sources.
         pipeline
             .sources
             .insert(HTTP_LISTENER.to_string(), http_listener(ctx)?);
@@ -175,7 +169,7 @@ impl Source for HttpRoute {
             Transform::remap(logsource_meta(&source_id, &self.logsource())).with_inputs([route_id]),
         );
 
-        // Normalize to OCSF with the VRL that the user gives.
+        // Normalize to OCSF with the source's VRL.
         pipeline
             .transforms
             .insert(ocsf_id, self.normalize(ctx).with_inputs([logsource_id]));

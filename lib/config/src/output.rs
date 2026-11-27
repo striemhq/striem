@@ -9,17 +9,13 @@ use crate::HostConfig;
 
 /// Vector destination configuration.
 ///
-/// This struct configures two things. It configures the destination where
-/// StrIEM sends detection matches. It also configures the Vector configuration
-/// that StrIEM makes.
+/// Configures where StrIEM sends detection findings, and the listeners in the
+/// Vector config that StrIEM generates.
 ///
 /// # Optional Endpoints
-/// - `hec`: the configuration of the Splunk HEC listener.
-///   - **Use Case**: it starts Vector's HEC listener. The listener receives
-///     events from Splunk or from GitHub Enterprise audit logs.
-/// - `http`: the configuration of the HTTP listener.
-///   - **Use Case**: it starts Vector's HTTP listener. The listener receives
-///     events from webhooks.
+/// - `hec`: starts Vector's Splunk HEC listener, for events from Splunk or
+///   GitHub Enterprise audit logs.
+/// - `http`: starts Vector's HTTP listener, for webhooks.
 ///
 /// # Example
 /// ```yaml

@@ -1,15 +1,16 @@
 //! Shared observability for the StrIEM services.
 //!
-//! This crate gives two things to each service:
+//! This crate provides two things to each service:
 //!
-//! - **Traces and spans.** It installs a `tracing` subscriber. When you set the
-//!   `OTEL_EXPORTER_OTLP_ENDPOINT` environment variable, it also sends the spans
-//!   to an OpenTelemetry collector over OTLP.
+//! - **Traces and spans.** It installs a `tracing` subscriber. When
+//!   `OTEL_EXPORTER_OTLP_ENDPOINT` is set, it also sends the spans to an
+//!   OpenTelemetry collector over OTLP.
 //! - **Metrics.** It holds a Prometheus registry with latency histograms and
 //!   system-resource gauges. A background task samples the resources. The
-//!   service shows the registry at a `/metrics` endpoint (see [`metrics_router`]).
+//!   service exposes the registry at a `/metrics` endpoint (see
+//!   [`metrics_router`]).
 //!
-//! Call [`init`] one time at service start. Use [`metrics`] to record values.
+//! Call [`init`] once at startup. Use [`metrics`] to record values.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -102,17 +103,17 @@ impl Metrics {
     }
 }
 
-/// Returns the global metrics for this service. [`init`] must run first; if it
-/// did not, this function makes an unnamed set so callers never panic.
+/// Returns the global metrics for this service. [`init`] should run first; if
+/// it hasn't, this returns an unnamed set so callers never panic.
 pub fn metrics() -> &'static Metrics {
     METRICS.get_or_init(|| Metrics::new("unknown"))
 }
 
-/// Starts telemetry for a service. Call this one time at start.
+/// Starts telemetry for a service. Call this once at startup.
 ///
-/// It installs the `tracing` subscriber and the metrics. It also starts the
-/// resource sampler task. Give the tokio runtime before you call this function,
-/// because the sampler and the OTLP exporter need it.
+/// It installs the `tracing` subscriber and the metrics, and starts the
+/// resource sampler task. Call it from inside a tokio runtime, because the
+/// sampler and the OTLP exporter need one.
 pub fn init(service: &'static str) {
     METRICS.get_or_init(|| Metrics::new(service));
     init_tracing(service);
@@ -227,9 +228,9 @@ async fn metrics_handler() -> impl IntoResponse {
     )
 }
 
-/// Runs a small HTTP server that shows `/metrics`. A gRPC-only service (for
-/// example the detection service) uses this, because it has no HTTP server of
-/// its own. This function does not return until the server stops.
+/// Serves `/metrics` from a small HTTP server, for a gRPC-only service (such as
+/// the detection service) that has no HTTP server of its own. It doesn't return
+/// until the server stops.
 pub async fn serve_metrics(addr: std::net::SocketAddr) -> anyhow::Result<()> {
     let listener = tokio::net::TcpListener::bind(addr).await?;
     log::info!("metrics available at http://{addr}/metrics");

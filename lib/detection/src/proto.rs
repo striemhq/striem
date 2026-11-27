@@ -1,10 +1,9 @@
 //! Detection-admin gRPC protocol code.
 //!
-//! The build makes this code from `proto/detection.proto` (package
-//! `striem.detection.v1`). This crate has only the protocol. It has the
-//! `StrIEM` service client stubs and server stubs. It also has the message
-//! types. The `detection` service (server) and the API service (client) share
-//! these types.
+//! Generated at build time from `proto/detection.proto` (package
+//! `striem.detection.v1`). It contains the `StrIEM` service's client and server
+//! stubs and the message types, which the `detection` service (server) and the
+//! API (client) share.
 
 #![allow(clippy::all)]
 

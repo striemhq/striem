@@ -8,8 +8,8 @@ fn main() {
     let proto_dir = Path::new(&out_dir).join("proto");
     fs::create_dir_all(&proto_dir).unwrap();
 
-    // This step gets Vector's protocol definitions from the source repository.
-    // It keeps a copy in OUT_DIR.
+    // Download Vector's protocol definitions from its source repository, unless
+    // OUT_DIR already has a copy.
     if !(Path::exists(&proto_dir.join("event.proto"))
         && Path::exists(&proto_dir.join("vector.proto")))
     {

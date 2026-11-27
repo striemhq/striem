@@ -42,7 +42,7 @@ struct Class {
 }
 
 /// An event that fits its class: the row to write, and the event as it came
-/// (for the `unknown` table, should the row still fail on the server).
+/// (for the `unknown` table, in case the server still rejects the row).
 struct Row {
     row: Value,
     original: Value,
@@ -146,15 +146,16 @@ impl Writer {
         info!("writer stopped");
     }
 
-    /// Writes one batch. An error means nothing that Vector would lose was
-    /// written for certain, and Vector should send the batch again.
+    /// Writes one batch. An error means the batch may not have been written, so
+    /// Vector should resend it.
     fn write(&mut self, events: Vec<Event>) -> Result<Outcome> {
         let plan = self.plan(events)?;
         let err = match self.write_plan(&plan) {
             Ok(outcome) => return Ok(outcome),
             Err(e) => e,
         };
-        // The tables may be gone (a reset lake): look again next time.
+        // The tables may be gone (for example, after the lake was reset), so
+        // check again on the next batch.
         self.created.clear();
         if let Err(ping) = self.remote("SELECT 1") {
             return Err(err.context(format!("the server is unreachable ({ping:#})")));
@@ -216,9 +217,10 @@ impl Writer {
             }
         }
 
-        // DuckDB has the last word on values (a string in an INTEGER, a
-        // TINYINT out of range): cast each class's rows locally, as the server
-        // will. A batch is checked at once; one by one only if it fails.
+        // DuckDB decides which values are valid (a string in an INTEGER
+        // column, a TINYINT out of range), so cast each class's rows locally
+        // the way the server will. Check the whole batch at once, and go row
+        // by row only if that fails.
         for (uid, rows) in std::mem::take(&mut plan.classes) {
             let class = &self.classes[&uid];
             let errors = self.check(class, &rows)?;
@@ -237,8 +239,8 @@ impl Writer {
         Ok(plan)
     }
 
-    /// For each row, why it does not cast to the class's row type, if it
-    /// does not.
+    /// Returns, for each row, why it fails to cast to the class's row type, or
+    /// `None` if it casts.
     fn check(&self, class: &Class, rows: &[Row]) -> Result<Vec<Option<String>>> {
         let all = serde_json::to_string(&rows.iter().map(|r| &r.row).collect::<Vec<_>>())?;
         let mut batch = self
@@ -339,8 +341,8 @@ fn connect(config: &Config) -> Result<(Connection, Remote)> {
     Ok((conn, remote))
 }
 
-/// The SHA-256 fingerprint of the (first) certificate in a PEM file: the hash
-/// of its DER bytes, which are the base64 between the PEM markers.
+/// Returns the SHA-256 fingerprint of the first certificate in a PEM file: the
+/// hash of its DER bytes, decoded from the base64 between the PEM markers.
 fn cert_fingerprint(conn: &Connection, path: &std::path::Path) -> Result<String> {
     let pem = std::fs::read_to_string(path)
         .with_context(|| format!("reading the server certificate {}", path.display()))?;

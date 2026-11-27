@@ -16,7 +16,7 @@ interface ObjectFieldsProps {
 
 const SHOW_ALL: View = { advanced: true };
 
-/** The value without the hidden (preset) paths in it. */
+/** Returns the value with the hidden (preset) paths removed. */
 function withoutHidden(value: unknown, hidden: string[] | undefined): unknown {
   if (!hidden || !value || typeof value !== "object" || Array.isArray(value)) return value;
   const out: Values = {};
@@ -104,7 +104,7 @@ interface OptionFieldProps {
   path: string;
 }
 
-/** One option, with an input for its type. */
+/** Renders one option with an input that fits its type. */
 export function OptionField({ name, node, value, onChange, catalog, view = SHOW_ALL, path }: OptionFieldProps) {
   const label = (
     <label className="input-label" htmlFor={path}>
@@ -238,7 +238,7 @@ export function OptionField({ name, node, value, onChange, catalog, view = SHOW_
   );
 }
 
-/** A union, for example AWS authentication: pick a variant, then fill its options. */
+/** Renders a union, for example AWS authentication: pick a variant, then fill its options. */
 function UnionFields({
   node,
   value,
@@ -290,7 +290,7 @@ function UnionFields({
   );
 }
 
-/** A list: one item per line for text and numbers, JSON for objects. */
+/** Renders a list: one item per line for text and numbers, JSON for objects. */
 function ListInput({
   id,
   node,
@@ -324,7 +324,7 @@ function ListInput({
   );
 }
 
-/** A map with free-form keys: `key=value` per line for text, JSON otherwise. */
+/** Renders a map with free-form keys: `key=value` per line for text, JSON otherwise. */
 function MapInput({
   id,
   node,
@@ -360,7 +360,7 @@ function MapInput({
   );
 }
 
-/** Raw JSON, for shapes that have no simpler input. */
+/** Renders raw JSON, for shapes that have no simpler input. */
 function JsonInput({
   id,
   value,
@@ -400,7 +400,7 @@ function JsonInput({
   );
 }
 
-/** A placeholder from the option's example or default. */
+/** Returns a placeholder from the option's example or default. */
 function hint(node: OptionNode): string | undefined {
   const sample = node.example ?? node.default;
   if (sample === undefined || sample === null || typeof sample === "object") return undefined;

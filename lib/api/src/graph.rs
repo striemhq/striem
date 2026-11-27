@@ -1,19 +1,19 @@
 //! Typed model of a Vector component graph.
 //!
-//! StrIEM makes a Vector configuration. It merges small [`Pipeline`] fragments
-//! onto a boilerplate [`VectorConfig`]. There is one fragment for each source
-//! and each sink. The Vector component id is the key for each component. Thus a
-//! merge is only a union of maps. Some components are shared — one example is
-//! the single HTTP listener for many HTTP sources. These shared components
-//! become one component. The merge does not need special logic to do this.
+//! StrIEM builds the Vector config by merging one [`Pipeline`] fragment per
+//! source and per sink onto a boilerplate [`VectorConfig`]. Components are
+//! keyed by their Vector id, so a merge is a plain union of maps, and a
+//! component that several fragments share (such as the one HTTP listener
+//! behind every HTTP source) collapses into a single entry with no special
+//! handling.
 
 use std::collections::BTreeMap;
 
 use anyhow::Result;
 use serde::Serialize;
 
-/// A Vector component body (a source or a sink). It is an inline table. The
-/// table has keys for the component, for example `type`, `address`, `inputs`.
+/// A Vector source or sink body, as a TOML table with keys such as `type`,
+/// `address`, and `inputs`.
 pub type Component = toml::Value;
 
 /// Makes a [`Component`] table from a component configuration.
@@ -21,16 +21,17 @@ pub fn component(body: impl Serialize) -> Result<Component> {
     Ok(toml::Value::try_from(body)?)
 }
 
-/// The context for the full deployment. A pipeline needs this context to render.
-/// One source or one sink does not own it.
+/// Holds deployment-wide settings that a pipeline needs to render but that no
+/// single source or sink owns.
 #[derive(Clone, Default)]
 pub struct RenderCtx {
-    /// The bind address for the shared HTTP input listener, if you configure it.
+    /// The bind address for the shared HTTP input listener, if one is configured.
     pub http_address: Option<String>,
 }
 
-/// One named route of an `exclusive_route` transform. The transform compares
-/// each event with the routes in sequence. The first route that agrees wins.
+/// One named route of an `exclusive_route` transform. The transform checks
+/// each event against the routes in order and sends it to the first route
+/// whose condition matches.
 /// Each route is the output port `<transform>.<name>`.
 #[derive(Serialize, Clone)]
 pub struct Route {
@@ -87,8 +88,7 @@ impl Transform {
         }
     }
 
-    /// A `filter` transform that keeps only the events that agree with
-    /// `condition`.
+    /// A `filter` transform that keeps only the events that match `condition`.
     pub fn filter(condition: impl Into<String>) -> Self {
         Transform {
             transform_type: TransformType::Filter,
@@ -98,7 +98,7 @@ impl Transform {
     }
 
     /// An `exclusive_route` transform. It splits the stream into one output port
-    /// for each route. The first route that agrees wins.
+    /// for each route. The first matching route wins.
     pub fn exclusive_route(routes: Vec<Route>) -> Self {
         Transform {
             transform_type: TransformType::ExclusiveRoute,
@@ -118,7 +118,7 @@ impl Transform {
     }
 }
 
-/// A part of the Vector component graph. One source or one sink gives this part.
+/// The Vector components that one source or sink contributes to the config.
 #[derive(Default)]
 pub struct Pipeline {
     pub sources: BTreeMap<String, Component>,
@@ -134,7 +134,8 @@ pub struct Schema {
 
 impl Default for Schema {
     fn default() -> Self {
-        // StrIEM needs the log namespace to carry the source metadata.
+        // Turn on the log namespace, so Vector keeps source metadata apart from
+        // the event body.
         Schema {
             log_namespace: true,
         }
@@ -157,8 +158,8 @@ pub struct VectorConfig {
 }
 
 impl VectorConfig {
-    /// Merges a source or sink [`Pipeline`] into this document. Two components
-    /// with the same id become one component. One example is a shared HTTP
+    /// Merges a source or sink [`Pipeline`] into this document. Components with
+    /// the same id merge into one, which is how every HTTP source shares one
     /// listener.
     pub fn merge(&mut self, pipeline: Pipeline) {
         self.sources.extend(pipeline.sources);
@@ -167,8 +168,8 @@ impl VectorConfig {
     }
 }
 
-/// The rules for Vector component ids. These functions are the single source of
-/// truth. They set the names of the nodes in a source's normalization chain.
+/// Builds the Vector component ids for a source's normalization chain. Every
+/// caller uses these functions, so the ids stay consistent.
 pub mod naming {
     use std::fmt::Display;
 
@@ -187,7 +188,7 @@ pub mod naming {
         format!("logsource-{}_{}", sourcetype, id)
     }
 
-    /// The last node, normalized to OCSF: `ocsf-<type>_<id>`.
+    /// The last node, whose output is OCSF: `ocsf-<type>_<id>`.
     pub fn ocsf(sourcetype: impl Display, id: &str) -> String {
         format!("ocsf-{}_{}", sourcetype, id)
     }

@@ -1,5 +1,5 @@
-//! `detection` — StrIEM's detection service that Vector feeds. rsigma is the
-//! engine.
+//! `detection`: StrIEM's detection service. It runs Sigma rules on the rsigma
+//! engine over the events that Vector sends it.
 //!
 //! Usage:
 //!   detection --rules <DIR> [--input <ADDR>] [--output <URL>]
@@ -49,8 +49,8 @@ fn main() -> ExitCode {
         // Starts logs, traces (OTLP when configured), and the metrics registry.
         striem_telemetry::init("detection");
 
-        // Shows the metrics at a small HTTP server, because the detection
-        // service uses only gRPC. The API dashboard reads this endpoint.
+        // Serve metrics from a small HTTP server, because the detection service
+        // otherwise speaks only gRPC. The API dashboard scrapes this endpoint.
         let metrics_addr: std::net::SocketAddr = std::env::var("RSIGMA_DETECTION_METRICS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -71,7 +71,8 @@ fn main() -> ExitCode {
             }
         };
 
-        // Send Shutdown on Ctrl-C or SIGTERM. Thus every task stops cleanly.
+        // Broadcast Shutdown on Ctrl-C or SIGTERM, so every task can stop
+        // cleanly.
         let shutdown_tx = sys_tx.clone();
         tokio::spawn(async move {
             wait_for_signal().await;
@@ -129,8 +130,8 @@ Options:
 Environment fallbacks: RSIGMA_DETECTION_RULES, _INPUT, _OUTPUT, _BATCH_SIZE,
 _LOGSOURCE_FIELD_MAP, _EVENT_LOGSOURCE.";
 
-/// Parses the CLI flags. Each flag also reads a `RSIGMA_DETECTION_*` environment
-/// variable.
+/// Parses the CLI flags. Each flag falls back to an `RSIGMA_DETECTION_*`
+/// environment variable.
 fn parse_config() -> Result<Config, String> {
     let mut rules: Option<String> = std::env::var("RSIGMA_DETECTION_RULES").ok();
     let mut input: Option<String> = std::env::var("RSIGMA_DETECTION_INPUT").ok();

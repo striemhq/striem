@@ -80,7 +80,7 @@ async fn matching_event_emits_correlated_ocsf_finding() {
     let source_id = event.id.to_string();
 
     src_tx.send(vec![event]).await.unwrap();
-    // The close of the source lets the worker finish and stop cleanly.
+    // Closing the source lets the worker drain and stop cleanly.
     drop(src_tx);
 
     let findings = dest_rx.recv().await.expect("a finding batch");

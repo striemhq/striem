@@ -11,9 +11,8 @@ async fn main() -> anyhow::Result<()> {
     // Starts logs, traces (OTLP when configured), and the metrics registry.
     striem_telemetry::init("api");
 
-    // The API service holds no detection rules. It sends the rule management to
-    // the detection microservice over gRPC. It gets the address from the
-    // configuration with detection_endpoint().
+    // Rule management lives in the detection microservice; the API forwards it
+    // over gRPC to the address from `detection_endpoint()`.
     let config = StrIEMConfig::new()?;
 
     let sys = broadcast::channel::<SysMessage>(1).0;

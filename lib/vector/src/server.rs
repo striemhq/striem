@@ -1,13 +1,12 @@
 //! Vector gRPC server.
 //!
-//! This module obeys Vector's protocol to receive events with gRPC. It accepts
-//! only log events. It rejects metric events and trace events.
+//! Implements Vector's protocol for receiving events over gRPC. It accepts only
+//! log events and rejects metric and trace events.
 //!
 //! # Protocol
-//! Vector sends a PushEventsRequest with a batch of events. The server sends
-//! each batch to one downstream consumer, the detection engine. Vector writes
-//! the parquet storage. Thus the server does not send events to more than one
-//! consumer.
+//! Vector sends a PushEventsRequest with a batch of events. The server passes
+//! each batch to a single consumer, the detection engine. It needs no fan-out,
+//! because Vector itself writes the Parquet storage.
 
 use anyhow::{Result, anyhow};
 use log::debug;
@@ -22,8 +21,8 @@ use crate::{
     },
 };
 
-/// Vector protocol implementation. It receives batches of events with gRPC. It
-/// sends the batches to one downstream consumer, the detection engine.
+/// Receives batches of events over gRPC and passes them to a single consumer,
+/// the detection engine.
 pub struct VectorService {
     channel: mpsc::Sender<Vec<Event>>,
 }
@@ -33,14 +32,14 @@ impl Vector for VectorService {
     /// Receives log events and sends them to the detection engine.
     ///
     /// # Event Types
-    /// The server accepts only log events. It rejects metric events and trace
-    /// events with the UNIMPLEMENTED status. Thus it fails immediately. It does
-    /// not drop these events without a message.
+    /// The server accepts only log events. It rejects metric and trace events
+    /// with `UNIMPLEMENTED`, so a misrouted stream fails loudly instead of being
+    /// dropped silently.
     ///
     /// # Backpressure
-    /// The server moves the batch into the channel. It does not copy the batch.
-    /// The `send` operation waits for space in the channel. Thus a slow
-    /// detection engine slows the input. The server does not drop events.
+    /// The server moves each batch into the channel without copying it. `send`
+    /// waits for space, so a slow detection engine applies backpressure to
+    /// Vector instead of losing events.
     async fn push_events(
         &self,
         request: tonic::Request<vector::PushEventsRequest>,
@@ -85,9 +84,9 @@ impl Vector for VectorService {
 }
 
 /// Vector gRPC server. It holds the input channel to the detection engine.
-/// `Server::new` makes the channel. `Server::subscribe` gives the receiver to
-/// the consumer. `Server::service` gives the tonic service, which holds the
-/// sender.
+/// `Server::new` creates the channel, `Server::subscribe` hands the receiver to
+/// the consumer, and `Server::service` returns the tonic service, which holds
+/// the sender.
 pub struct Server {
     service: Option<VectorService>,
     rx: Option<mpsc::Receiver<Vec<Event>>>,
@@ -103,11 +102,8 @@ impl Server {
     /// Makes a server with a buffer for 256 batches.
     ///
     /// # Buffer Size
-    /// The buffer of 256 holds bursts from a slow consumer. It does not use too
-    /// much memory. Vector sends events in batches. Thus this buffer holds
-    /// approximately 10 to 50 Vector batches. The count depends on Vector's
-    /// batch configuration. When the buffer is full, `push_events` waits for
-    /// space.
+    /// The 256-slot buffer absorbs bursts while the consumer is slow, without
+    /// using much memory. When it's full, `push_events` waits for space.
     pub fn new() -> Self {
         let (tx, rx) = mpsc::channel(256);
         Self {
@@ -116,13 +112,13 @@ impl Server {
         }
     }
 
-    /// Gives the tonic service. The caller mounts it on a
-    /// [`tonic::transport::Server`] with other services. One example is the
-    /// detection-admin service. This function takes the internal service. Call
-    /// [`Server::subscribe`] before this function to get the event receiver.
+    /// Returns the tonic service, for the caller to mount on a
+    /// [`tonic::transport::Server`] alongside other services such as
+    /// detection-admin. It can be taken only once; call [`Server::subscribe`]
+    /// first to get the event receiver.
     ///
-    /// The service accepts Gzip compression. This agrees with Vector's default
-    /// client compression.
+    /// The service accepts gzip, which matches Vector's default client
+    /// compression.
     pub fn service(&mut self) -> Result<VectorServer<VectorService>> {
         let service = self
             .service
@@ -132,8 +128,8 @@ impl Server {
         Ok(VectorServer::new(service).accept_compressed(tonic::codec::CompressionEncoding::Gzip))
     }
 
-    /// Takes the input receiver. There is only one consumer, so you can call
-    /// this function only one time.
+    /// Takes the input receiver. There is only one consumer, so it can be
+    /// called only once.
     pub fn subscribe(&mut self) -> Result<mpsc::Receiver<Vec<Event>>> {
         self.rx
             .take()

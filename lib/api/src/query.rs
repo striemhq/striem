@@ -22,8 +22,8 @@ pub fn create_router() -> axum::Router<ApiState> {
     axum::Router::new().route("/", axum::routing::post(post_query))
 }
 
-/// Runs a live-search query. The answer is a JSON array of rows. When there is
-/// no search backend, the answer is `501 Not Implemented`.
+/// Runs a live-search query and returns a JSON array of rows, or
+/// `501 Not Implemented` when no search backend is configured.
 async fn post_query(
     State(state): State<ApiState>,
     axum::extract::Json(payload): axum::extract::Json<QueryRequest>,

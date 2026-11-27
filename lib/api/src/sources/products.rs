@@ -59,7 +59,7 @@ pub(crate) struct Delivery {
     /// VRL that runs on the raw events before the logsource tag.
     #[serde(default)]
     pub pre_vrl: Option<String>,
-    /// The mapping for this delivery, when it is not the product's.
+    /// The OCSF mapping for this delivery, when it differs from the product's.
     #[serde(default)]
     pub vrl: Option<String>,
 }
@@ -99,8 +99,8 @@ pub(crate) fn product(id: &str) -> Option<&'static Product> {
     all().products.get(id)
 }
 
-/// Finds a product's delivery for a source of the transport `transport`. With
-/// no delivery id, the product's only delivery on that transport is used.
+/// Finds the product delivery for a source on `transport`. Without a delivery
+/// id, it picks the product's only delivery on that transport.
 pub(crate) fn resolve(
     transport: &str,
     product_id: &str,
@@ -139,8 +139,8 @@ pub(crate) fn resolve(
     Ok((product, delivery))
 }
 
-/// Sets each preset value at its dotted path. The preset wins over a value
-/// that is already there.
+/// Sets each preset value at its dotted path. A preset value overwrites any
+/// value already at that path.
 pub(crate) fn apply_preset(options: &mut Map<String, Value>, preset: &Map<String, Value>) {
     for (path, value) in preset {
         set_path(options, path, value.clone());

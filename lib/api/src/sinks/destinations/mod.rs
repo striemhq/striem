@@ -1,7 +1,7 @@
-//! Destination sinks. They keep the normalized OCSF event stream: in StrIEM's
+//! Destination sinks. They store the normalized OCSF event stream: in StrIEM's
 //! own Local Files (parquet) or ClickHouse destinations, or in any catalog sink,
-//! usually through a product (an S3 archive, Splunk, ...). These sinks have the
-//! same resource shape as the `sources` (list / get / delete / add-by-type).
+//! usually through a product (an S3 archive, Splunk, ...). Their routes have
+//! the same shape as the sources routes (list / get / delete / add-by-type).
 
 pub mod clickhouse;
 pub mod local_file;
@@ -61,9 +61,9 @@ async fn add(
     let id = uuid::Uuid::now_v7().to_string();
     let bad = |e: serde_json::Error| (StatusCode::BAD_REQUEST, e.to_string());
 
-    // A setup warning that is not fatal (for example, ClickHouse table
-    // creation). The handler gives this warning to the caller. The warning does
-    // not prevent the save of the destination.
+    // A non-fatal setup problem, such as a failed ClickHouse table creation.
+    // The destination is still saved, and the handler returns the warning to
+    // the caller.
     let mut warning: Option<String> = None;
 
     let sink: Box<dyn Sink> = match kind.as_str() {
@@ -76,10 +76,9 @@ async fn add(
                 id,
                 settings: serde_json::from_value(config).map_err(bad)?,
             };
-            // Try to make the destination table over HTTP. If ClickHouse is not
-            // available, do not prevent the save of the destination. Give a
-            // warning in place of an error, so the service can still save the
-            // sink.
+            // Create the table now, but save the destination even if ClickHouse
+            // is unreachable, so a destination can be configured before
+            // ClickHouse is running.
             if let Err(e) = sink.create_tables().await {
                 log::warn!(
                     "ClickHouse table creation failed (destination still saved): {}",
@@ -93,9 +92,8 @@ async fn add(
     };
 
     let sinktype = sink.typename();
-    // The Local Files destination owns the parquet path that the query engine
-    // reads. Thus copy this path into the storage configuration (the same as the
-    // old /destination endpoint).
+    // The query engine reads the Parquet files that Local Files writes, so copy
+    // its path into the storage config (as the old /destination endpoint did).
     if let Some(path) = local_file::storage_path(sink.as_ref()) {
         let _ = state.sys.send(striem_common::SysMessage::Update(Box::new(
             json!({ "storage": { "path": path } })

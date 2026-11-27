@@ -5,7 +5,7 @@ import { Values, applyPreset } from "../Sources/catalog";
 import { ObjectFields } from "../Sources/OptionField";
 import { SinkCatalog, SinkCategory, SinkDelivery, SinkProduct, SinkSpec, deliveryVrl } from "./catalog";
 
-/** What the form edits for a Vector sink from the catalog. */
+/** The state that the form edits for a Vector sink from the catalog. */
 export interface SinkState {
   name: string;
   vrl: string;
@@ -50,7 +50,8 @@ export default function SinkForm({ category, kind, spec, catalog, state, onChang
   const params = delivery?.params ?? [];
   const title = product?.title ?? spec.title;
   const stream = category === "notifications" ? "alert" : "OCSF event";
-  // A product's VRL (a message format) is shown; a bare sink's is optional.
+  // Show the VRL editor when a product supplies a message format; for a bare
+  // sink, it's opt-in.
   const [showVrl, setShowVrl] = useState(!!state.vrl);
 
   return (

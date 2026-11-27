@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-/** The storage as the API gives it. Secrets are absent: `<key>_set` tells if each has a value. */
+/** The storage as the API returns it. Secrets are left out; `<key>_set` says whether each has a value. */
 export interface StorageInfo {
   configured: boolean;
   id?: string;
@@ -45,7 +45,7 @@ interface ConfigureStorageProps {
 const emptyClickhouse = { endpoint: "", database: "", table: "", user: "", password: "" };
 const emptyAthena = { region: "us-east-1", database: "", workgroup: "", output_location: "" };
 
-/** Gives a string setting from the current config, or the fallback. */
+/** Returns a string setting from the current config, or the fallback. */
 const str = (config: StorageInfo["config"], key: string, fallback = "") => {
   const value = config?.[key];
   return typeof value === "string" ? value : fallback;

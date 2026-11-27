@@ -1,6 +1,6 @@
 //! HTTP API server for the StrIEM management interface.
 //!
-//! This module gives REST endpoints for these tasks:
+//! This module provides REST endpoints for these tasks:
 //! - Source management (add or remove a data source)
 //! - Detection rule management (list, enable, disable, or upload a rule)
 //! - Alerts and live search (read through [`StrIEMData`](crate::data::StrIEMData))
@@ -63,8 +63,9 @@ pub async fn serve(
     info!("detection admin client targeting {}", endpoint);
 
     // The sources, sinks, and storage are saved in a JSON file in the `db` directory
-    // (STRIEM_DB), or in the working directory if that is not set. A store file
-    // that is not valid stops the start, so that no change writes over it.
+    // (STRIEM_DB), or in the working directory if that is not set. An invalid
+    // store file stops startup, so no later change overwrites the saved sources
+    // and sinks.
     let store_path = config
         .db
         .clone()

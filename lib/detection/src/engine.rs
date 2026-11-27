@@ -1,13 +1,13 @@
 //! The detection service's rule engine.
 //!
-//! This module follows rsigma-runtime's `RuntimeEngine` and `LogProcessor`. It
-//! is not those types, because `RuntimeEngine` uses rsigma's default
-//! `LogSourceExtractor`, which reads the logsource from the event body. StrIEM
-//! keeps the logsource in the event metadata. Thus this engine uses
-//! [`VectorLogSourceExtractor`], StrIEM's implementation of rsigma's
-//! [`ExtractLogSource`](rsigma_eval::ExtractLogSource) trait, and evaluates
-//! [`LogsourceEvent`]s. The rsigma-eval engines under it are generic over the
-//! extractor, so the evaluation itself is rsigma's.
+//! This module follows rsigma-runtime's `RuntimeEngine` and `LogProcessor` but
+//! can't reuse them: rsigma-runtime's `RuntimeEngine` uses the default
+//! `LogSourceExtractor`, which reads the logsource from the event body, and
+//! StrIEM keeps it in the event metadata. So this engine evaluates
+//! [`LogSourceEvent`]s with [`VectorLogSourceExtractor`], StrIEM's
+//! implementation of [`ExtractLogSource`](rsigma_eval::ExtractLogSource). The
+//! rsigma-eval engines underneath are generic over the extractor, so the
+//! evaluation itself is still rsigma's.
 //!
 //! - [`RuntimeEngine`] owns one compiled rule set. It is a detection-only
 //!   [`Engine`], or a [`CorrelationEngine`] when the rules have correlations.
@@ -53,7 +53,7 @@ pub struct RuntimeEngine {
     corr_config: CorrelationConfig,
     include_event: bool,
     /// The conflict-pruning extractor. `None` turns pruning off. Each
-    /// `load_rules()` gives it to the new inner engine.
+    /// `load_rules()` passes it to the new inner engine.
     logsource_extractor: Option<VectorLogSourceExtractor>,
 }
 
@@ -82,17 +82,17 @@ impl RuntimeEngine {
         self.logsource_extractor = extractor;
     }
 
-    /// Gives the logsource extractor, if there is one.
+    /// Returns the logsource extractor, if there is one.
     pub fn logsource_extractor(&self) -> Option<VectorLogSourceExtractor> {
         self.logsource_extractor.clone()
     }
 
     /// Loads (or loads again) the rules from the rules path, and compiles them.
     ///
-    /// On a reload, the correlation state goes out of the old engine and into
-    /// the new one. Thus open windows survive a rule change. The new engine
-    /// drops the state of a correlation that is gone. If the load fails, the
-    /// old engine stays.
+    /// On a reload, the correlation state moves from the old engine to the new
+    /// one, so open correlation windows survive a rule change. The new engine
+    /// drops state for correlations that no longer exist. If the load fails,
+    /// the old engine stays in place.
     pub fn load_rules(&mut self) -> Result<EngineStats, String> {
         let previous_state = self.export_state();
         let collection = load_collection(&self.rules_path)?;
@@ -133,7 +133,7 @@ impl RuntimeEngine {
     }
 
     /// Evaluates a batch of events: detection in parallel, then correlation in
-    /// order. Gives one result per event.
+    /// order. Returns one result per event.
     pub fn process_batch(&mut self, events: &[&LogSourceEvent<'_>]) -> Vec<ProcessResult> {
         match &mut self.engine {
             EngineVariant::DetectionOnly(engine) => engine.evaluate_batch(events),
@@ -141,7 +141,7 @@ impl RuntimeEngine {
         }
     }
 
-    /// Gives counts about the current rule set.
+    /// Returns counts about the current rule set.
     pub fn stats(&self) -> EngineStats {
         match &self.engine {
             EngineVariant::DetectionOnly(engine) => EngineStats {
@@ -157,12 +157,12 @@ impl RuntimeEngine {
         }
     }
 
-    /// Gives the path that the rules load from.
+    /// Returns the path that the rules load from.
     pub fn rules_path(&self) -> &Path {
         &self.rules_path
     }
 
-    /// Gives the correlation state. Gives `None` for a detection-only engine.
+    /// Returns the correlation state, or `None` for a detection-only engine.
     pub fn export_state(&self) -> Option<CorrelationSnapshot> {
         match &self.engine {
             EngineVariant::DetectionOnly(_) => None,
@@ -184,9 +184,10 @@ impl RuntimeEngine {
     }
 }
 
-/// Makes a detection engine. rsigma-eval can only fix a non-default extractor
-/// type through `with_logsource_extractor`. Thus with no extractor, give it one,
-/// then remove it.
+/// Builds a detection engine. rsigma-eval sets a non-default extractor type
+/// only through `with_logsource_extractor`, so this always constructs the
+/// engine with an extractor and then sets the requested one, which may be
+/// `None`.
 fn new_engine(extractor: Option<VectorLogSourceExtractor>) -> Engine<VectorLogSourceExtractor> {
     let mut engine = Engine::with_logsource_extractor(VectorLogSourceExtractor::new());
     engine.set_logsource_extractor(extractor);
@@ -204,8 +205,8 @@ fn new_correlation_engine(
     engine
 }
 
-/// Parses the rules at `path`, a directory or one file. A rule that does not
-/// parse is logged and skipped. It does not stop the load.
+/// Parses the rules at `path`, a directory or one file. A rule that fails to
+/// parse is logged and skipped, so one bad file doesn't block the rest.
 fn load_collection(path: &Path) -> Result<SigmaCollection, String> {
     let mut collection = if path.is_dir() {
         rsigma_parser::parse_sigma_directory(path)
@@ -284,14 +285,14 @@ impl Processor {
         Ok(stats)
     }
 
-    /// Gives the path that the rules load from.
+    /// Returns the path that the rules load from.
     pub fn rules_path(&self) -> PathBuf {
         let snapshot = self.engine.load();
         let engine = snapshot.read().unwrap_or_else(PoisonError::into_inner);
         engine.rules_path().to_path_buf()
     }
 
-    /// Gives counts about the current rule set.
+    /// Returns counts about the current rule set.
     pub fn stats(&self) -> EngineStats {
         let snapshot = self.engine.load();
         let engine = snapshot.read().unwrap_or_else(PoisonError::into_inner);

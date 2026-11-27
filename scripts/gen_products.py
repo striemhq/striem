@@ -82,7 +82,7 @@ def resolve(node, shared):
 
 
 def has_path(options, path, shared):
-    """Tells if the dotted `path` names an option, through objects and unions."""
+    """Returns whether the dotted `path` names an option, through objects and unions."""
     name, _, rest = path.partition(".")
     node = options.get(name)
     if node is None:
@@ -115,7 +115,7 @@ def read_vrl(ref, ocsf_vrl, where):
 
 def check_vrl(vector, chains):
     """Compiles each chain of VRL programs (run one after the other) with
-    `vector validate`. Gives the failures."""
+    `vector validate`. Returns the failures."""
     failures = {}
     for where, programs in chains.items():
         transforms, previous = {}, "in"
@@ -252,7 +252,7 @@ def load_params(params, where):
 
 
 def fill_params(vrl, params):
-    """The VRL with each placeholder replaced, for a compile check."""
+    """Returns the VRL with each placeholder filled in, for a compile check."""
     defaults = {p["name"]: p.get("default", "x") for p in params}
     return PLACEHOLDER.sub(lambda m: json.dumps(defaults[m.group(1)]), vrl)
 

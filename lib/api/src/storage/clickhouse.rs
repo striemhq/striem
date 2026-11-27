@@ -2,14 +2,14 @@
 //! writes (`striem_ocsf` by default).
 //!
 //! The service uses ClickHouse's HTTP interface. Each request:
-//! - runs with `readonly=2`, so no request can change data or tables, and a
-//!   live-search query cannot either;
-//! - gives each value as a query parameter (`{name:Type}` in the SQL), not as
-//!   text in the SQL;
-//! - gets its rows as `JSONEachRow`.
+//! - runs with `readonly=2`, so neither StrIEM's own queries nor a user's live
+//!   search can change data or tables;
+//! - passes each value as a query parameter (`{name:Type}` in the SQL) instead
+//!   of splicing it into the SQL text;
+//! - reads its rows as `JSONEachRow`.
 //!
-//! Only the table name goes into the SQL text. It is checked as an identifier
-//! when the storage is made.
+//! The table name is the only value in the SQL text, so `new` checks that it's
+//! a plain identifier.
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -24,20 +24,20 @@ use crate::sinks::destinations::clickhouse::TABLE as DEFAULT_TABLE;
 
 use super::Storage;
 
-/// The OCSF class of a Detection Finding: an alert.
+/// The OCSF class uid of a Detection Finding, which is what an alert is.
 const DETECTION_FINDING: i32 = 2004;
 
 /// The longest time that one query can run, in seconds.
 const MAX_EXECUTION_SECS: u64 = 30;
 
-/// The most rows that one live search can give.
+/// The most rows that one live search can return.
 const MAX_SEARCH_ROWS: usize = 10_000;
 
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ClickhouseSettings {
     /// The HTTP endpoint, for example `http://clickhouse:8123`.
     pub endpoint: String,
-    /// The database. The default is `default`.
+    /// The database (default: `default`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<String>,
     /// The OCSF table. The default is the table of the ClickHouse destination.
@@ -95,8 +95,9 @@ impl Clickhouse {
             .unwrap_or(DEFAULT_TABLE)
     }
 
-    /// Runs `sql` and gives each `JSONEachRow` row. `params` gives the values
-    /// for the `{name:Type}` placeholders. `settings` adds ClickHouse settings.
+    /// Runs `sql` and returns its `JSONEachRow` rows. `params` supplies the
+    /// `{name:Type}` values, and `settings` adds ClickHouse settings for this
+    /// query.
     async fn query(
         &self,
         sql: &str,
@@ -108,7 +109,8 @@ impl Clickhouse {
             ("readonly".into(), "2".into()),
             ("default_format".into(), "JSONEachRow".into()),
             ("max_execution_time".into(), MAX_EXECUTION_SECS.to_string()),
-            // Give 64-bit numbers (for example, `time`) as JSON numbers.
+            // Return 64-bit integers (such as `time`) as JSON numbers, not
+            // quoted strings.
             ("output_format_json_quote_64bit_integers".into(), "0".into()),
         ];
         query.extend(settings.iter().map(|(k, v)| (k.to_string(), v.clone())));
@@ -147,7 +149,7 @@ impl Clickhouse {
     }
 }
 
-/// Tells if `name` is a plain SQL identifier.
+/// Returns whether `name` is a plain SQL identifier.
 fn is_identifier(name: &str) -> bool {
     let mut chars = name.chars();
     chars
@@ -262,8 +264,8 @@ impl StrIEMData for Clickhouse {
 
     async fn search(&self, query: &str, limit: usize) -> Result<Value> {
         let limit = limit.clamp(1, MAX_SEARCH_ROWS);
-        // `max_result_rows` with `break` stops the query at about `limit` rows.
-        // It stops at a block boundary, so the rows are also cut here.
+        // `max_result_rows` with `break` stops the query near `limit` rows, but
+        // only at a block boundary, so truncate the rows here too.
         let mut rows = self
             .query(
                 query,
@@ -301,7 +303,7 @@ impl Storage for Clickhouse {
         &["password"]
     }
 
-    /// Checks that ClickHouse answers, and that the OCSF table exists.
+    /// Checks that ClickHouse responds and that the OCSF table exists.
     async fn check(&self) -> Result<()> {
         let rows = self
             .query(
@@ -335,7 +337,7 @@ mod tests {
     use axum::extract::{Query, State};
     use serde_json::json;
 
-    /// One request that the mock ClickHouse got.
+    /// One request that the mock ClickHouse received.
     #[derive(Clone, Debug)]
     struct Seen {
         query: HashMap<String, String>,
@@ -343,7 +345,7 @@ mod tests {
         auth: Option<String>,
     }
 
-    /// Starts a mock ClickHouse that answers each request with `reply`, and
+    /// Starts a mock ClickHouse that responds to each request with `reply`, and
     /// records the requests.
     async fn mock(reply: &'static str) -> (String, Arc<Mutex<Vec<Seen>>>) {
         let seen: Arc<Mutex<Vec<Seen>>> = Arc::default();
@@ -465,7 +467,8 @@ mod tests {
         assert_eq!(request.query["max_result_rows"], "2");
         assert_eq!(request.query["result_overflow_mode"], "break");
 
-        // A limit of 0 would mean "no limit" in ClickHouse. It becomes 1.
+        // ClickHouse treats a limit of 0 as no limit, so the storage raises it
+        // to 1.
         storage(&endpoint).search("SELECT 1", 0).await.unwrap();
         assert_eq!(seen.lock().unwrap()[1].query["max_result_rows"], "1");
     }

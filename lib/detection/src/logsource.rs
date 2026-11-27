@@ -1,7 +1,7 @@
 //! The logsource extractor for StrIEM events.
 //!
-//! StrIEM keeps an event's logsource in `metadata["logsource"]`, apart from the
-//! log body. A [`LogsourceEvent`] joins the two. [`VectorLogSourceExtractor`]
+//! StrIEM keeps an event's logsource in `metadata["logsource"]`, separate from
+//! the log body. A [`LogSourceEvent`] pairs the two. [`VectorLogSourceExtractor`]
 //! reads the logsource back out of that join, for rsigma's conflict-based
 //! `logsource_compatible` pruning.
 
@@ -10,14 +10,14 @@ use rsigma_parser::LogSource;
 
 use crate::event::LogSourceEvent;
 
-/// Gets each event's logsource from the metadata logsource of a
-/// [`LogsourceEvent`].
+/// Reads each event's logsource from the metadata attached to a
+/// [`LogSourceEvent`].
 ///
-/// Each dimension reads one sub-key of `metadata["logsource"]`. By default,
-/// `product` reads `product`, and so on. For each dimension, the extractor uses
-/// the metadata value first, then the static default, then leaves it unset. A
-/// blank value is unset. An unset dimension is a wildcard for pruning, so an
-/// event with no logsource evaluates against every rule (fail-open).
+/// Each dimension reads one sub-key of `metadata["logsource"]` (by default,
+/// `product` reads `product`, and so on), falling back to the static default.
+/// A blank value counts as unset. An unset dimension matches any rule during
+/// pruning, so an event with no logsource is evaluated against every rule
+/// (fail-open).
 #[derive(Debug, Clone)]
 pub struct VectorLogSourceExtractor {
     product_key: String,
@@ -63,8 +63,8 @@ impl VectorLogSourceExtractor {
         self
     }
 
-    /// Sets the static logsource. A dimension uses it when the event's metadata
-    /// does not give that dimension.
+    /// Sets the static logsource, used for any dimension that the event's
+    /// metadata leaves out.
     #[must_use]
     pub fn with_defaults(mut self, defaults: LogSource) -> Self {
         self.defaults = defaults;
@@ -143,7 +143,7 @@ mod tests {
 
     #[test]
     fn remapped_key_reads_a_custom_metadata_entry() {
-        // `metadata.logsource.os` is not a standard key, so it lands in the
+        // `metadata.logsource.os` is not a standard key, so it goes into the
         // event logsource's custom map. `product=os` reads it from there.
         let data = json!({});
         let mut event_ls = LogSource::default();

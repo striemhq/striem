@@ -1,17 +1,16 @@
 //! The detection worker: input events → rsigma engine → OCSF findings.
 //!
-//! This worker is the same as StrIEM's `DetectionHandler`. But it evaluates
-//! through the [`RuntimeEngine`](crate::engine::RuntimeEngine). A
-//! [`Processor`] holds the engine for an atomic hot-reload. The engine's
-//! [`VectorLogSourceExtractor`](crate::VectorLogSourceExtractor) drives the
-//! `logsource_compatible` conflict-pruning path.
+//! This worker matches StrIEM's `DetectionHandler` but evaluates through the
+//! [`RuntimeEngine`](crate::engine::RuntimeEngine). A [`Processor`] holds the
+//! engine so it can be hot-reloaded atomically, and the engine's
+//! [`VectorLogSourceExtractor`](crate::VectorLogSourceExtractor) drives
+//! `logsource_compatible` conflict pruning.
 //!
-//! The worker gives each event to the engine as a [`LogsourceEvent`]. The log
-//! body (`Event.data`) gives all the values that the rules match on. StrIEM
-//! carries the logsource in `Event.metadata["logsource"]`, *not* in the body.
-//! The worker shows the logsource only to the extractor. Each matched rule
-//! becomes an OCSF Detection Finding. The finding links back to the event that
-//! caused it. The worker sends it to the Vector output client.
+//! The worker passes each event to the engine as a [`LogSourceEvent`]: rules
+//! match on the log body (`Event.data`), and only the extractor sees the
+//! logsource from `Event.metadata["logsource"]`. Each match becomes an OCSF
+//! Detection Finding that links back to the event that caused it, and the
+//! worker sends it to the Vector output client.
 
 use std::sync::Arc;
 
@@ -30,8 +29,7 @@ use tokio::sync::{broadcast, mpsc};
 pub struct DetectionHandler {
     /// The raw events from the Vector server (one consumer).
     src: mpsc::Receiver<Vec<Event>>,
-    /// The findings. The worker sends them to the downstream sinks (the Vector
-    /// output client).
+    /// Sends findings to the downstream Vector output client.
     dest: broadcast::Sender<Arc<Vec<Event>>>,
     processor: Arc<Processor>,
     batch_size: usize,
@@ -55,8 +53,8 @@ impl DetectionHandler {
         }
     }
 
-    /// The main loop. It supports a clean shutdown. The worker logs a failure
-    /// for one batch, but it does not stop.
+    /// Runs the main loop until shutdown. A failed batch is logged and skipped;
+    /// it doesn't stop the worker.
     pub async fn run(&mut self) {
         loop {
             tokio::select! {
@@ -90,16 +88,16 @@ impl DetectionHandler {
     fn apply_batch(&self, events: Vec<Event>) {
         striem_telemetry::metrics().incr_events("ingested", events.len() as u64);
         for chunk in events.chunks(self.batch_size) {
-            // The values that the rules match against. StrIEM can normalize an
-            // event to OCSF (metadata.ocsf set) and keep a `raw_data` string.
-            // For such an event, match the original vendor log. Thus a
-            // vendor-shaped Sigma rule still fires after normalization. These
-            // values are owned. Thus the `LogsourceEvent`s below can point to
-            // them for the full batch.
+            // Build the values that the rules match against. For an event that
+            // StrIEM normalized to OCSF (`metadata.ocsf` set) but kept a
+            // `raw_data` string for, match the original vendor log, so Sigma
+            // rules written for the vendor format still fire. The values are
+            // owned here so the `LogSourceEvent`s below can borrow them for the
+            // whole batch.
             let payloads: Vec<Value> = chunk.iter().map(payload_value).collect();
 
             // Join each payload with the logsource from its metadata. The
-            // LogsourceEvent shows this logsource only to the extractor.
+            // LogSourceEvent shows this logsource only to the extractor.
             let sigma_events: Vec<LogSourceEvent> = chunk
                 .iter()
                 .zip(&payloads)
@@ -110,9 +108,8 @@ impl DetectionHandler {
             let refs: Vec<&LogSourceEvent> = sigma_events.iter().collect();
 
             // Evaluate through the runtime engine (detection and correlation).
-            // The processor holds the engine lock only for the batch. A reload
-            // at the same time swaps the engine. This batch finishes with the
-            // engine that it already loaded.
+            // A concurrent reload swaps in a new engine, but this batch finishes
+            // on the one it started with.
             let results = self.processor.process_batch(&refs);
 
             let mut findings: Vec<Event> = Vec::new();
@@ -132,13 +129,13 @@ impl DetectionHandler {
                     let mut finding = Event {
                         id: finding_id,
                         data,
-                        // Keep the source event's Vector metadata. Thus the
-                        // output client adds the source_type and the timestamps
-                        // again downstream.
+                        // Copy the source event's Vector metadata, so the
+                        // output client can restore the source_type and
+                        // timestamps downstream.
                         metadata: event.metadata.clone(),
                     };
-                    // Keep the finding's own uid on the wire metadata too. Thus a
-                    // Vector transform can use it without a read of the OCSF
+                    // Also put the finding's uid in the wire metadata, so a
+                    // Vector transform can use it without parsing the OCSF
                     // body.
                     finding
                         .metadata
@@ -153,8 +150,8 @@ impl DetectionHandler {
 
             debug!("emitting {} OCSF finding(s)", findings.len());
             striem_telemetry::metrics().incr_events("findings", findings.len() as u64);
-            // A send error means there is no output subscriber. This is not
-            // fatal. You can still see the findings in the logs.
+            // A send error means no output client is subscribed, as when no
+            // output is configured. Not fatal: the findings are still logged.
             if let Err(e) = self.dest.send(Arc::new(findings)) {
                 error!("no active finding subscriber: {e}");
             }
@@ -173,9 +170,8 @@ fn payload_value(event: &Event) -> Value {
     event.data.clone()
 }
 
-/// The correlation id that links a finding to the event that caused it. It is
-/// the OCSF `metadata.uid` on the source event if there is one. If not, it is
-/// the event's own id.
+/// Returns the correlation id that links a finding to its source event: the
+/// event's OCSF `metadata.uid` if it has one, else the event's own id.
 fn correlation_uid(event: &Event) -> String {
     event
         .data
@@ -186,8 +182,8 @@ fn correlation_uid(event: &Event) -> String {
         .unwrap_or_else(|| event.id.to_string())
 }
 
-/// The event time in epoch milliseconds. It is Vector's `ingest_timestamp` if
-/// there is one. If not, it is the current time.
+/// Returns the event time in epoch milliseconds: Vector's `ingest_timestamp`
+/// if present, else the current time.
 fn event_time_millis(event: &Event) -> i64 {
     event
         .metadata

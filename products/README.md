@@ -1,7 +1,8 @@
 # Products
 
-One file per product: the software that logs come from. The source picker
-searches these, and each product says how its logs reach StrIEM.
+Each file here describes one product, the software that logs come from. The
+source picker searches them, and each one says how the product's logs reach
+StrIEM.
 
 `scripts/gen_products.py` turns them into `lib/api/src/sources/products.json`,
 which the API embeds. After you change a file here, run:
@@ -68,7 +69,7 @@ basic = ["auth.token"]
 preset = { uri = "https://slack.com/api/chat.postMessage", "auth.strategy" = "bearer" }
 vrl = "file:sinks/slack_bot.vrl" # formats each event before the sink; optional
 
-[[delivery.param]]               # a value the VRL names as {{channel}}
+[[delivery.param]]               # a value for the VRL's {{channel}} placeholder
 name = "channel"
 title = "Channel"
 required = true

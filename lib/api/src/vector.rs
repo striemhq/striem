@@ -5,9 +5,9 @@ use axum::{Router, extract::State, routing::get};
 use striem_config::StrIEMConfig;
 use toml::toml;
 
-/// The fixed base for every generated config. It has a stdin seed, so the
-/// `logsource-*` wildcard always has a producer. It also has the `final-ocsf`
-/// transform and the `sink-striem` forwarder.
+/// Builds the fixed base of every generated config: a stdin placeholder source
+/// (so the `logsource-*` wildcard always matches something), the `final-ocsf`
+/// transform, and the `sink-striem` forwarder.
 fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
     let fqdn = config.fqdn.clone().unwrap_or_else(|| config.input.url());
 
@@ -140,7 +140,7 @@ fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
     );
 
     // Vector's own metrics. The `internal_metrics` source collects them and the
-    // `prometheus_exporter` sink shows them at :9100/metrics. The API dashboard
+    // `prometheus_exporter` sink exposes them at :9100/metrics. The API dashboard
     // reads this endpoint (STRIEM_VECTOR_METRICS_URL).
     cfg.sources.insert(
         "internal-metrics".to_string(),
@@ -161,8 +161,8 @@ fn boilerplate(config: &StrIEMConfig) -> VectorConfig {
 }
 
 /// Adds the parts that come from the configured Vector destination: the API
-/// endpoint, the primary `vector` source, and the optional HEC input. Gives
-/// back the HTTP input address, if there is one, for the HTTP sources to use.
+/// endpoint, the primary `vector` source, and the optional HEC input. Returns
+/// the HTTP input address, if there is one, for the HTTP sources to use.
 fn apply_destination(cfg: &mut VectorConfig, config: &StrIEMConfig) -> Option<String> {
     let Some(vector) = &config.output else {
         return None;

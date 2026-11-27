@@ -16,10 +16,10 @@ use super::{ALERTS_INPUT, OCSF_INPUT, Sink, SinkCategory, catalog, products};
 use crate::graph::{Pipeline, RenderCtx, Transform, component};
 use crate::sources::products::apply_preset;
 
-/// What the service saves for a sink of this kind.
+/// The settings saved for a generic sink.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct GenericConfig {
-    /// A clear name for the UI.
+    /// The display name shown in the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The stream that the sink reads. The route that adds the sink sets it.
@@ -28,13 +28,14 @@ pub struct GenericConfig {
     /// The [product](products) that the events go to, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<String>,
-    /// The product's delivery that this sink uses.
+    /// The product delivery that this sink uses, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<String>,
-    /// The values that the VRL names as `{{name}}`.
+    /// Values for the `{{name}}` placeholders in the VRL.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub params: BTreeMap<String, String>,
-    /// VRL that formats each event before the sink. Empty for none.
+    /// VRL that formats each event before the sink. If it's empty, events reach
+    /// the sink unchanged.
     #[serde(default)]
     pub vrl: String,
     /// The options of the Vector sink, without `type` and `inputs`.
@@ -42,9 +43,10 @@ pub struct GenericConfig {
     pub options: Map<String, Value>,
 }
 
-/// Applies the product that a new sink names: the delivery's preset options
-/// (they win over the request's) and, when the request leaves them empty, the
-/// delivery's VRL and the params' defaults.
+/// Fills in a new sink from the product it names:
+/// - sets the delivery's preset options, overriding the request's values;
+/// - copies the delivery's VRL and the params' defaults when the request
+///   leaves them empty.
 pub(crate) fn apply_product(kind: &str, config: &mut GenericConfig) -> Result<()> {
     let Some(product_id) = config.product.clone() else {
         return Ok(());
@@ -78,7 +80,7 @@ pub(crate) fn apply_product(kind: &str, config: &mut GenericConfig) -> Result<()
 
 /// Rebuilds a saved sink from before its type was a product (see
 /// [`products::LEGACY`]): the old S3, Slack, Email and Webhook sinks, which
-/// saved a flat object of their own settings. Gives the catalog sink type and
+/// saved a flat object of their own settings. Returns the catalog sink type and
 /// the config to build, or `None` if the record is not a legacy one.
 ///
 /// The product id is the old type name, so the component ids do not change.
@@ -152,8 +154,9 @@ pub(crate) fn migrate(kind: &str, config: &Value) -> Option<(String, Value)> {
         vrl: String::new(),
         options,
     };
-    // Fills the VRL and the subject's default. A legacy record that lacks a
-    // required value fails later, in `GenericSink::new`, with a clear error.
+    // Fill in the VRL and the default subject. Ignore the result: a legacy
+    // record missing a required value fails in `GenericSink::new`, with a
+    // clear error.
     let _ = apply_product(&delivery.transport, &mut config);
     Some((
         delivery.transport.clone(),
@@ -359,7 +362,7 @@ mod tests {
         );
         assert!(rendered.contains("max_events = 1"), "{rendered}");
 
-        // The token is never given back.
+        // The API never returns the token.
         let public = sink.public_settings();
         assert_eq!(public["options"]["auth"]["token"], crate::catalog::REDACTED);
         assert_eq!(public["params"]["channel"], "#soc");

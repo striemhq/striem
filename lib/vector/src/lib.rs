@@ -1,11 +1,9 @@
 //! Vector gRPC protocol for StrIEM.
 //!
-//! This crate holds Vector's event protocol ([`event`]/[`vector`]). The
-//! protocol receives logs and forwards logs. This crate gives the protocol
-//! parts that you use again: [`Server`], [`Client`], and the generated service
-//! stubs. The caller must run the service. The detection-admin protocol is in
-//! the `striem_detection` crate. That protocol is not part of this Vector proxy
-//! logic.
+//! Implements Vector's event protocol ([`event`]/[`vector`]), which StrIEM
+//! uses to receive and forward logs. It provides a reusable [`Server`], a
+//! [`Client`], and the generated service stubs; the caller runs the service.
+//! The detection-admin protocol lives in the `striem_detection` crate.
 
 mod convert;
 

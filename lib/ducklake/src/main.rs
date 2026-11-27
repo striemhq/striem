@@ -236,8 +236,8 @@ fn generate_keys(conn: &Connection, dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// The SHA-256 fingerprint of the (first) certificate in a PEM file: the hash
-/// of its DER bytes, the base64 between the PEM markers.
+/// Returns the SHA-256 fingerprint of the first certificate in a PEM file: the
+/// hash of its DER bytes, decoded from the base64 between the PEM markers.
 fn cert_fingerprint(conn: &Connection, path: &Path) -> Result<String> {
     let pem = std::fs::read_to_string(path)
         .with_context(|| format!("reading the TLS certificate {}", path.display()))?;

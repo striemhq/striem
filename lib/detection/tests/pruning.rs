@@ -1,16 +1,17 @@
 //! An end-to-end test that the detection service prunes on the conflict-based
-//! `logsource_compatible` path. The logsource comes from each event's
-//! `metadata["logsource"]` (StrIEM's convention). It does not come from the log
-//! body.
+//! `logsource_compatible` path, reading the logsource from each event's
+//! `metadata["logsource"]`.
 //!
-//! The test loads three rules. The rules have the same detection but different
-//! logsources. The test evaluates one event whose metadata has
-//! `product: windows`. The Windows rule fires. The rule with no product (only a
-//! category, which the events do not carry) also fires. The engine prunes the Linux rule, because its product conflicts with
-//! the event's product. An event with no logsource in its metadata fails open;
-//! then all three rules fire. The test runs through the real `DetectionHandler`.
-//! Thus it exercises the metadata → logsource → extractor path in the same way
-//! as production.
+//! The test loads three rules with the same detection and different
+//! logsources, then evaluates an event whose metadata has `product: windows`:
+//! - the Windows rule fires;
+//! - the rule with no product (only a category, which the events don't set)
+//!   also fires;
+//! - the Linux rule is pruned, because its product conflicts with the event's.
+//!
+//! An event with no logsource fails open, and all three rules fire. The test
+//! runs through the real `DetectionHandler`, so it covers the same metadata →
+//! logsource → extractor path as production.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -47,7 +48,7 @@ detection:
     condition: sel
 "#;
 
-// A rule with no product: it conflicts with no event. (rsigma-parser 0.28
+// A rule with no product, which can't conflict with any event's product. (rsigma-parser 0.28
 // requires a logsource with at least one of category, product, or service.)
 const NO_LOGSOURCE_RULE: &str = r#"
 title: AnyRule

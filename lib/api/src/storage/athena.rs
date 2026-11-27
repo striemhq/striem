@@ -1,6 +1,6 @@
 //! AWS Athena storage. **Not implemented yet.**
 //!
-//! The service saves the settings and shows them in the UI, but each read gives
+//! The service saves the settings and shows them in the UI, but each read returns
 //! `501 Not Implemented`. A full backend would run the queries with the Athena
 //! API (`StartQueryExecution`, then `GetQueryResults`) over the OCSF tables in
 //! `database`, with the AWS default credential chain.

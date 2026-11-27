@@ -6,7 +6,7 @@
 //! reads the flag from there and skips a disabled rule when it loads the rules.
 //!
 //! Each write goes first to `<file>.bak`, then the service copies the `.bak`
-//! file over `<file>`. Thus a full copy of the new content is on disk before
+//! file over `<file>`, so a complete copy of the new content is on disk before
 //! the rule file changes, and a crash during the copy leaves a full `.bak` to
 //! recover from. rsigma loads only `.yml` and `.yaml` files, so it ignores the
 //! `.bak` files.
@@ -23,7 +23,7 @@ pub(crate) const ENABLED_KEY: &str = "enabled";
 /// The suffix of the backup file that each write makes first.
 pub(crate) const BACKUP_SUFFIX: &str = ".bak";
 
-/// Tells if a rule is enabled. Only an explicit `enabled: false` (or the
+/// Returns whether a rule is enabled. Only an explicit `enabled: false` (or the
 /// string `"false"`) disables a rule.
 pub(crate) fn rule_enabled(rule: &SigmaRule) -> bool {
     match rule.custom_attributes.get(ENABLED_KEY) {
@@ -83,8 +83,7 @@ fn sync_dir(path: &Path) {
     }
 }
 
-/// Removes `path` and its backup file. A file that is not there is not an
-/// error.
+/// Removes `path` and its backup file. A missing file isn't an error.
 pub(crate) fn remove_rule_file(path: &Path) -> std::io::Result<()> {
     for p in [path.to_path_buf(), backup_path(path)] {
         match std::fs::remove_file(&p) {
@@ -97,16 +96,16 @@ pub(crate) fn remove_rule_file(path: &Path) -> std::io::Result<()> {
 
 /// Sets the enabled state of the rule `id` in the YAML text of a rule file.
 ///
-/// The function edits the text, so the comments and the format of the file stay
-/// the same. In the YAML document whose top-level `id:` is `id`, it removes any
+/// It edits the text instead of reserializing the YAML, so the file's comments
+/// and formatting survive. In the YAML document whose top-level `id:` is `id`, it removes any
 /// top-level `enabled:` line. To disable the rule, it then adds
 /// `enabled: false` after the `id:` line. A file can hold more than one
 /// document (separated by `---`). The function changes only the document of
 /// this rule.
 ///
-/// Then it parses the result. If the rule's state is not the requested state,
-/// or a rule went missing, the function gives an error and the caller writes
-/// nothing.
+/// Then it parses the result and returns an error, so the caller writes
+/// nothing, if the rule's state doesn't match the request or any rule went
+/// missing.
 pub(crate) fn set_enabled_in_yaml(text: &str, id: &str, enabled: bool) -> Result<String, String> {
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
 
@@ -168,7 +167,7 @@ fn verify_edit(before: &str, after: &str, id: &str, enabled: bool) -> Result<(),
     Ok(())
 }
 
-/// Tells if a line is a YAML document separator (`---`).
+/// Returns whether a line is a YAML document separator (`---`).
 fn is_doc_separator(line: &str) -> bool {
     let line = line.trim_end();
     line == "---" || line.starts_with("--- ")
@@ -277,7 +276,7 @@ detection:
 
         remove_rule_file(&path).unwrap();
         assert!(!path.exists() && !backup_path(&path).exists());
-        // Removing again is not an error.
+        // Removing it a second time succeeds.
         remove_rule_file(&path).unwrap();
     }
 }

@@ -8,7 +8,7 @@ use crate::sinks::{BasicAuth, OCSF_INPUT, Sink, SinkCategory, SinkType};
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ClickhouseSettings {
     pub endpoint: String,
-    /// The target database. The default is `default` if you do not set it.
+    /// The target database (default: `default`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub database: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -30,7 +30,7 @@ pub(crate) const TABLE: &str = "striem_ocsf";
 const CREATE_TABLES_SQL: &str = include_str!("clickhouse.sql");
 
 impl Clickhouse {
-    /// The target database. The default is `default`.
+    /// The target database (default: `default`).
     fn database(&self) -> &str {
         self.settings.database.as_deref().unwrap_or("default")
     }
@@ -54,8 +54,8 @@ impl Clickhouse {
         }
     }
 
-    /// Connects to the ClickHouse HTTP endpoint and runs [`CREATE_TABLES_SQL`].
-    /// Thus the destination table exists before Vector writes to it.
+    /// Connects to the ClickHouse HTTP endpoint and runs [`CREATE_TABLES_SQL`],
+    /// so the table exists before Vector starts writing to it.
     pub async fn create_tables(&self) -> anyhow::Result<()> {
         let mut request = reqwest::Client::new()
             .post(&self.settings.endpoint)

@@ -1,6 +1,6 @@
-//! End-to-end input test. A Vector gRPC client sends a batch of events. The
-//! server gives the batch to its single mpsc consumer. The server does not copy
-//! the batch and does not use an Arc.
+//! End-to-end input test: a Vector gRPC client sends a batch of events, and the
+//! server moves it to its single mpsc consumer without copying it or wrapping
+//! it in an Arc.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,8 +12,8 @@ use tokio_stream::wrappers::TcpListenerStream;
 
 #[tokio::test]
 async fn pushed_events_reach_the_consumer() {
-    // Bind the port first. The port then accepts connections before the client
-    // connects. This prevents a race condition.
+    // Bind before starting the client, so the port is already listening when it
+    // connects.
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
 

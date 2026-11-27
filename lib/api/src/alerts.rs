@@ -12,7 +12,7 @@ use chrono::{DateTime, Utc};
 use crate::ApiState;
 use crate::data::{Alert, error_status};
 
-/// The count of alerts that the list endpoint gives.
+/// The maximum number of alerts that the list endpoint returns.
 const ALERTS_LIMIT: usize = 10;
 
 pub fn create_router() -> axum::Router<ApiState> {
@@ -85,8 +85,8 @@ pub(crate) async fn fetch_alert(
     Ok(alert)
 }
 
-/// Removes the null values, and the empty objects and arrays, from a finding.
-/// Thus the detail view shows only the fields that have a value.
+/// Removes nulls and empty objects and arrays from a finding, so the detail
+/// view shows only fields that have a value.
 fn strip_nulls(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {

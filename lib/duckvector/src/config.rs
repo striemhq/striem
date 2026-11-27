@@ -42,7 +42,7 @@ pub enum Tls {
 }
 
 impl Config {
-    /// `<catalog>.<schema>.<table>`, quoted.
+    /// Returns the quoted `<catalog>.<schema>.<table>` name of `table`.
     pub fn table(&self, table: &str) -> String {
         use crate::schema::quote_ident;
         format!(

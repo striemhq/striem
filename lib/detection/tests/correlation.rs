@@ -2,10 +2,11 @@
 //!
 //! The test loads an `event_count` correlation (2 or more failed logins for one
 //! user in 300s) with its base rule. It sends two matching events as one batch.
-//! The handler must make a correlation Detection Finding, and also the base
-//! detections. Thus the test shows three things: the engine selects the
-//! `CorrelationEngine` variant automatically, it collects state across the
-//! batch, and `result_to_ocsf` makes the correlation body.
+//! The handler must produce a correlation Detection Finding as well as the
+//! base detections. This shows that:
+//! - the engine picks the `CorrelationEngine` variant automatically;
+//! - it keeps state across the batch;
+//! - `result_to_ocsf` builds the correlation body.
 
 use std::collections::HashMap;
 use std::sync::Arc;

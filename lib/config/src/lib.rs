@@ -1,4 +1,4 @@
-//! Configuration control for StrIEM.
+//! Loads StrIEM's configuration.
 //!
 //! This crate uses [Config](https://docs.rs/config/latest/config/index.html). It
 //! reads the configuration from these sources:
@@ -6,8 +6,8 @@
 //! - Environment variables (with the STRIEM_ prefix)
 //! - Default values
 //!
-//! An environment variable replaces the value from a file. Thus you can
-//! configure a Docker or K8s deployment without a change to a config file.
+//! An environment variable overrides the value from a file, so a Docker or
+//! Kubernetes deployment can be configured without editing a config file.
 
 use std::{
     net::{Ipv4Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
@@ -143,15 +143,12 @@ impl HostConfig {
 
 #[derive(Debug, Deserialize, Serialize, Default, Clone)]
 struct StrIEMConfigOptions {
-    /// The directory for the query database (DuckDB). This field is optional.
-    /// If you do not set it, you cannot query events. You must set a `storage`
-    /// path to query events.
+    /// The directory for the query database (DuckDB). Optional, but querying
+    /// events needs both this and a `storage` path.
     db: Option<PathBuf>,
 
-    /// The directory of Sigma detection rules. The service loads these rules at
-    /// startup. It also saves new rules to this directory. This field is
-    /// optional. By default the service does not save rules to disk. The UI
-    /// loads the rules, and the rules stay in memory only.
+    /// The directory of Sigma rules, loaded at startup and used to save new
+    /// rules. Optional; without it, rules are kept only in memory.
     #[serde(with = "serde_yaml::with::singleton_map")]
     detections: Option<StringOrList>,
 
@@ -320,9 +317,9 @@ impl StrIEMConfig {
     /// The gRPC URL that the API service uses to reach the detection
     /// microservice.
     ///
-    /// This function uses the `detection` endpoint if you set it. If not, it
-    /// makes the URL from the `input` listener. The detection service hosts its
-    /// admin API on that listener.
+    /// Returns the `detection` endpoint if it's set; otherwise it builds the URL
+    /// from the `input` listener, because the detection service hosts its admin
+    /// API there.
     pub fn detection_endpoint(&self) -> String {
         self.detection
             .as_ref()

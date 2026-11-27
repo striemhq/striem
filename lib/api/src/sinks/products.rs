@@ -2,14 +2,14 @@
 //! go to (Slack, Splunk, an S3 archive, ...).
 //!
 //! `products.json` is generated from `products/sinks/*.toml` by
-//! `scripts/gen_products.py --kind sinks`. As for [source
+//! `scripts/gen_products.py --kind sinks`. As with [source
 //! products](crate::sources::products), a product has deliveries, and each
 //! delivery names a transport (a Vector sink type in the
 //! [catalog](super::catalog)), the options it fixes (`preset`) and the ones to
 //! show in basic mode (`basic`).
 //!
 //! A delivery's VRL formats each event before the sink (for example a Slack
-//! message from an alert). It can name `params` as `{{name}}`; see
+//! message from an alert). It can refer to `params` as `{{name}}`; see
 //! [`render_vrl`]. Like a source product's mapping, it is a template that a new
 //! sink copies.
 
@@ -59,7 +59,7 @@ pub(crate) struct Delivery {
     pub params: Vec<Param>,
 }
 
-/// A value that a delivery's VRL names as `{{name}}`.
+/// A value for a `{{name}}` placeholder in a delivery's VRL.
 #[derive(Deserialize, Debug)]
 pub(crate) struct Param {
     pub name: String,
@@ -165,9 +165,9 @@ pub(crate) fn resolve(
     Ok((product, delivery))
 }
 
-/// Puts each `{{name}}` in `vrl` as a VRL string literal of `params[name]`.
-/// Gives an error for a name with no value. A `$` is doubled, because Vector
-/// reads `$NAME` in its config as an environment variable.
+/// Replaces each `{{name}}` in `vrl` with `params[name]` as a VRL string
+/// literal. Returns an error for a name with no value. Doubles each `$`,
+/// because Vector reads `$NAME` in its config as an environment variable.
 pub(crate) fn render_vrl(vrl: &str, params: &BTreeMap<String, String>) -> Result<String> {
     let mut out = String::with_capacity(vrl.len());
     let mut rest = vrl;

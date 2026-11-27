@@ -1,8 +1,8 @@
 //! A source for any Vector source type in the [catalog](super::catalog).
 //!
-//! Vector's sources are transports (Kafka, syslog, S3, ...). There is no OCSF
-//! remap for "a Kafka topic", so each source of this kind carries the VRL that
-//! maps its events to OCSF, like the HTTP source. Its pipeline is the standard
+//! Vector's sources are transports (Kafka, syslog, S3, ...), and a transport
+//! says nothing about the shape of its events, so each source of this kind
+//! stores its own VRL mapping to OCSF, as the HTTP source does. Its pipeline is the standard
 //! one: `source-<name>_<id> -> [pre-<name>_<id> ->] logsource-<name>_<id> ->
 //! ocsf-<name>_<id>`, where the name is the product (`aws_cloudtrail`) when
 //! the source is for one, else the transport (`kafka`).
@@ -16,10 +16,10 @@ use serde_json::{Map, Value};
 use super::{Logsource, Source, SourceType, catalog, products};
 use crate::graph::{Component, RenderCtx, Transform, component};
 
-/// What the service saves for a source of this kind.
+/// The settings saved for a generic source.
 #[derive(Serialize, Deserialize, Clone, Default)]
 pub struct GenericConfig {
-    /// A clear name for the UI.
+    /// The display name shown in the UI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// The Sigma logsource taxonomy: `vendor`, `product`, `service`.
@@ -35,7 +35,7 @@ pub struct GenericConfig {
     /// The [product](products) that the events come from, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub product: Option<String>,
-    /// The product's delivery that this source uses.
+    /// The product delivery that this source uses, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub delivery: Option<String>,
     /// VRL that runs on the raw events before the logsource tag. It comes from
@@ -44,10 +44,13 @@ pub struct GenericConfig {
     pub preprocess: Option<String>,
 }
 
-/// Applies the product that a new source names: the delivery's preset
-/// options (they win over the request's), its preprocessing, and, when the
-/// request leaves them empty, the product's VRL and logsource. A client that
-/// sends only the product and the basic options still gets a working source.
+/// Fills in a new source from the product it names:
+/// - sets the delivery's preset options, overriding the request's values;
+/// - sets the delivery's preprocessing;
+/// - copies the product's VRL and logsource when the request leaves them empty.
+///
+/// A client that sends only the product and the basic options still gets a
+/// working source.
 pub(crate) fn apply_product(kind: &str, config: &mut GenericConfig) -> Result<()> {
     let Some(product_id) = config.product.clone() else {
         return Ok(());
@@ -67,7 +70,7 @@ pub(crate) fn apply_product(kind: &str, config: &mut GenericConfig) -> Result<()
 
 /// Rebuilds a saved source from before its type was a product (see
 /// [`products::LEGACY`]): the old dedicated Okta and CloudTrail sources.
-/// Gives the catalog source type and the config to build, or `None` if the
+/// Returns the catalog source type and the config to build, or `None` if the
 /// saved type is not a legacy one.
 ///
 /// Such a source saved only its Vector options, as a flat object with a
@@ -85,8 +88,8 @@ pub(crate) fn migrate(kind: &str, config: Value) -> Option<(String, Value)> {
     let Value::Object(mut flat) = config else {
         return Some((transport, config));
     };
-    // Already in the new shape (an Okta source saved since it moved to the
-    // catalog, under the same type name).
+    // An Okta source saved after the move to the catalog has the same type
+    // name but is already in the new shape, so it needs no migration.
     if flat.contains_key("options") || flat.contains_key("vrl") {
         return Some((transport, Value::Object(flat)));
     }
@@ -177,8 +180,9 @@ impl Source for GenericSource {
         SourceType::Vector(self.kind.clone())
     }
 
-    /// The product, when the source is for one, so its components are named
-    /// for what the events are (`source-aws_cloudtrail_<id>`).
+    /// Uses the product as the component name when there is one, so component
+    /// ids say what the events are (`source-aws_cloudtrail_<id>`) rather than
+    /// how they arrive.
     fn component_type(&self) -> String {
         self.config
             .product
@@ -212,8 +216,8 @@ impl Source for GenericSource {
         Ok(serde_json::to_value(config)?)
     }
 
-    /// A source with no default output sends its logs on a named one. A
-    /// `datadog_agent` with `multiple_outputs` does too.
+    /// Returns the named output that carries the logs, for a source with no
+    /// default output and for a `datadog_agent` with `multiple_outputs` set.
     fn source_output(&self) -> Option<String> {
         let spec = catalog::spec(&self.kind)?;
         spec.log_output.clone().or_else(|| {
@@ -230,7 +234,7 @@ impl Source for GenericSource {
         component(catalog::vector_config(&self.kind, &self.config.options))
     }
 
-    /// The user's VRL.
+    /// Maps events to OCSF with the VRL saved on the source.
     fn normalize(&self, _ctx: &RenderCtx) -> Transform {
         Transform::remap(self.config.vrl.clone())
     }

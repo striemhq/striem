@@ -90,7 +90,8 @@ export default function AlertsTab() {
       setActions(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Error loading actions:", err);
-      // Don't set error state, just log it
+      // Log only: without actions the alerts list still works, so don't show
+      // an error.
     } finally {
       setActionsLoading(false);
     }
@@ -128,7 +129,7 @@ export default function AlertsTab() {
       alert(`Action "${actionConfirm.action.title}" executed successfully for alert ${actionConfirm.alert.id}`);
       setActionConfirm(null);
       
-      // Optionally reload alerts
+      // Reload the alerts, since the action may have changed them.
       loadAlerts();
     } catch (err) {
       alert(`Failed to execute action: ${err instanceof Error ? err.message : "Unknown error"}`);

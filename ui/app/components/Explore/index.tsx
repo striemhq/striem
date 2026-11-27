@@ -58,7 +58,7 @@ export default function ExploreTab() {
       });
 
       if (!response.ok) {
-        // The API gives the error as plain text (or as JSON with `error`).
+        // The API returns the error as plain text (or as JSON with `error`).
         const errorText = await response.text();
         let message = errorText;
         try {

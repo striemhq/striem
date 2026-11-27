@@ -1,8 +1,7 @@
 //! Local Files (parquet) destination.
 //!
-//! Each OCSF class has its own parquet schema. Thus one sink cannot encode the
-//! mixed `final-ocsf` stream. In place of one sink, this destination makes these
-//! components:
+//! Each OCSF class has its own Parquet schema, so a single sink can't encode
+//! the mixed `final-ocsf` stream. Instead, this destination builds:
 //!
 //! 1. a `remap` that flattens events to fit the parquet schemas (`remap.vrl`),
 //! 2. an `exclusive_route` that splits the stream into one port for each class,
@@ -11,10 +10,10 @@
 //!    schema.
 //!
 //! The names of the routes and sinks are the OCSF class short names (for
-//! example `api_activity`). The service reads these names from the embedded
-//! `ocsf_class_category.json`. The service writes the schema and remap paths as
-//! `${STRIEM_SCHEMA_DIR}/…`. Vector replaces this variable when it loads the
-//! configuration. Thus the API does not open the schema files.
+//! example `api_activity`), taken from the embedded `ocsf_class_category.json`.
+//! Schema and remap paths are written as `${STRIEM_SCHEMA_DIR}/…`, which Vector
+//! expands when it loads the config, so the schema files only have to exist
+//! where Vector runs.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -36,8 +35,8 @@ pub struct LocalFile {
     pub settings: LocalFileSettings,
 }
 
-/// The embedded OCSF class/category map. It is the source of truth for the
-/// class list. Thus the fan-out does not read the schema files.
+/// The embedded OCSF class/category map: every OCSF class and its category.
+/// The fan-out routes are built from it.
 const OCSF_CLASS_CATEGORY: &str = include_str!("../../../ocsf_class_category.json");
 
 /// The root of the schema directory. Vector replaces this variable from its
@@ -59,14 +58,12 @@ struct OcsfClass {
     name: String,
     /// The numeric `class_uid`. The route condition uses it.
     uid: u32,
-    /// The path to the `<class>.parquet.schema` file. The API writes this path
-    /// for Vector to read. The API does not open the file.
+    /// The path to the `<class>.parquet.schema` file, for Vector to read.
     schema_file: String,
 }
 
-/// The full fan-out layout. It comes from the embedded JSON only. It does not
-/// read the filesystem. The paths are `${STRIEM_SCHEMA_DIR}/…`. Vector replaces
-/// this variable.
+/// Describes the full fan-out layout, built from the embedded JSON. Its paths
+/// are `${STRIEM_SCHEMA_DIR}/…`, which Vector expands.
 struct OcsfLayout {
     /// The path to `remap.vrl` under the schema root.
     remap_file: String,
@@ -74,9 +71,9 @@ struct OcsfLayout {
 }
 
 /// Makes the layout from the embedded OCSF map. The `schema_file` and `remap`
-/// paths are `${STRIEM_SCHEMA_DIR}/<category>/<class>.parquet.schema`. The
-/// function gets a class's category directory from its uid (`class_uid / 1000`).
-/// It gives `None` only if the embedded JSON does not parse.
+/// paths are `${STRIEM_SCHEMA_DIR}/<category>/<class>.parquet.schema`. A
+/// class's category directory comes from its uid (`class_uid / 1000`). Returns
+/// `None` only if the embedded JSON doesn't parse.
 fn ocsf_layout() -> Option<OcsfLayout> {
     let map: OcsfMap = serde_json::from_str(OCSF_CLASS_CATEGORY).ok()?;
 
@@ -102,9 +99,9 @@ fn ocsf_layout() -> Option<OcsfLayout> {
 }
 
 impl LocalFile {
-    /// The fallback form with one sink. The service uses it only when it finds
-    /// no schemas. This is one parquet sink for the full stream. It makes its
-    /// schema automatically.
+    /// Builds a single Parquet sink for the whole stream, with an inferred
+    /// schema. `pipeline` uses it only when the embedded class map is missing
+    /// or empty.
     fn fallback_config(&self) -> SinkType {
         SinkType::File {
             path: format!(
@@ -124,7 +121,7 @@ impl LocalFile {
         }
     }
 
-    /// The Hive-partitioned parquet path for one class. An example is
+    /// Returns the Hive-partitioned Parquet path for one class, for example
     /// `<base>/class=api_activity/year=%Y/month=%m/day=%d/%H%M%S.parquet`.
     fn class_path(&self, class: &str) -> String {
         Path::new(&self.settings.path)
@@ -142,8 +139,8 @@ impl LocalFile {
     fn class_sink(&self, route_id: &str, class: &OcsfClass) -> SinkType {
         SinkType::File {
             path: self.class_path(&class.name),
-            // Vector's schema needs this field. Vector ignores it after you set
-            // batch_encoding.
+            // Required by Vector's schema, but ignored once `batch_encoding` is
+            // set.
             encoding: Encoding::default(),
             inputs: vec![format!("{}.{}", route_id, class.name)],
             batch_encoding: BatchEncoding::Parquet {
@@ -180,17 +177,14 @@ impl Sink for LocalFile {
     fn pipeline(&self, _ctx: &RenderCtx) -> anyhow::Result<Pipeline> {
         let base = format!("sink-{}_{}", self.typename(), self.id());
 
-        // The class list comes from the embedded JSON. Vector replaces
-        // `${STRIEM_SCHEMA_DIR}` in the paths. Thus the fan-out does not read the
-        // API's filesystem.
         let layout = ocsf_layout();
         let classes = layout
             .as_ref()
             .map(|l| l.classes.as_slice())
             .unwrap_or_default();
 
-        // The function uses the fallback only if the embedded map does not
-        // parse. This does not happen in normal operation.
+        // Fall back to one sink if the embedded class map is missing or empty,
+        // which only a broken build causes.
         let (Some(layout), false) = (&layout, classes.is_empty()) else {
             let mut pipeline = Pipeline::default();
             pipeline
@@ -239,8 +233,7 @@ impl Sink for LocalFile {
     }
 }
 
-/// Gives the parquet directory of `sink` if `sink` is a Local Files
-/// destination.
+/// Returns the Parquet directory of `sink` if it's a Local Files destination.
 pub fn storage_path(sink: &dyn Sink) -> Option<String> {
     (sink.typename() == "file")
         .then(|| sink.settings().get("path")?.as_str().map(str::to_string))

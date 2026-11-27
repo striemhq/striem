@@ -1,11 +1,10 @@
 # detection
 
-A variant of StrIEM's `detection` service. The [rsigma](https://github.com/timescale/rsigma)
-engine drives it. It is a replacement for StrIEM's built-in detection service.
-It uses StrIEM's Vector input and output and its event model with no change. But
-it replaces the `sigmars` engine with rsigma's (`rsigma-eval`). Thus it takes rsigma's
-conflict-based `logsource_compatible` pruning path. It does not take the strict
-logsource subset filter.
+A replacement for StrIEM's built-in `detection` service, built on the
+[rsigma](https://github.com/timescale/rsigma) engine. It reuses StrIEM's Vector
+input and output and its event model unchanged, and swaps the `sigmars` engine
+for rsigma's (`rsigma-eval`), so it selects rules with rsigma's conflict-based
+`logsource_compatible` pruning instead of the strict logsource subset filter.
 
 ```text
   Vector ──gRPC PushEvents──▶ striem_vector server ──▶ LogProcessor / RuntimeEngine
@@ -25,14 +24,15 @@ logsource subset filter.
 | Detection engine | `rsigma-eval` `Engine` / `CorrelationEngine`, in a `RuntimeEngine` modeled on rsigma-runtime's (`engine.rs`) — **replaces `sigmars`** |
 | Rule selection | rsigma `ExtractLogSource` (StrIEM's `VectorLogSourceExtractor`) and conflict pruning — **replaces the subset filter** |
 
-## The pruning path — how it is not the same as StrIEM's detection service
+## The pruning path: how it differs from StrIEM's detection service
 
-StrIEM's `detection` service selects rules with a logsource **subset** filter. A
-rule runs only if its logsource is a subset of the event's logsource. Thus an
-event that is *less* specific than a rule **excludes** that rule.
+StrIEM's `detection` service selects rules with a logsource **subset** filter:
+a rule runs only if its logsource is a subset of the event's, so an event that
+is *less* specific than a rule **excludes** that rule.
 
-This service installs a `VectorLogSourceExtractor` (an implementation of
-rsigma's `ExtractLogSource` trait) on the engine in place of the subset filter. This selects rsigma's **conflict-based** evaluation:
+This service instead installs a `VectorLogSourceExtractor` (an implementation
+of rsigma's `ExtractLogSource` trait) on the engine, which turns on rsigma's
+**conflict-based** evaluation:
 
 - The engine skips a rule **only** when a logsource dimension of the rule
   *conflicts* with the event's extracted logsource (for example, rule
@@ -40,10 +40,10 @@ rsigma's `ExtractLogSource` trait) on the engine in place of the subset filter. 
 - A rule with no conflict still runs. (rsigma-parser requires every rule to
   set at least one of `category`, `product`, or `service`; a rule without a
   logsource is a parse error and is not loaded.)
-- An event with **no** logsource evaluates against all the rules (fail-open).
+- An event with **no** logsource is evaluated against every rule (fail-open).
 
-This means "do not run rules that contradict the event." It is not a whitelist.
-[`tests/pruning.rs`](tests/pruning.rs) holds the three cases. A full
+In other words, "don't run rules that contradict the event", rather than an
+allowlist. [`tests/pruning.rs`](tests/pruning.rs) covers the three cases. A full
 event-to-finding round trip is in [`tests/handler.rs`](tests/handler.rs).
 
 ## Running
@@ -73,34 +73,34 @@ StrIEM.
 ### Where the logsource comes from
 
 Each event's logsource comes from **`Event.metadata["logsource"]`** (StrIEM's
-convention). It does *not* come from the log body. Vector, or an upstream
-normalizer, must set it, for example:
+convention), not from the log body. Vector, or an upstream normalizer, must set
+it, for example:
 
 ```json
 { "product": "windows", "service": "sysmon" }
 ```
 
-The rules match against the event body (`Event.data`). The two are apart. The
-service shows the logsource only to the pruning extractor. It never shows the
-logsource to keyword or `|contains` matching. Thus a logsource value such as
-`"windows"` can never make a keyword rule fire (see `src/logsource_event.rs`).
+The rules match against the event body (`Event.data`), which is kept separate
+from the logsource: the service shows the logsource only to the pruning
+extractor, never to keyword or `|contains` matching, so a logsource value such
+as `"windows"` can't make a keyword rule fire (see `src/event.rs`).
 
 - **Field map** (`--logsource-field-map product=os_type`): read a dimension from
   a sub-key of `metadata.logsource` that has a different name (here, product
-  reads from `metadata.logsource.os_type`). A dimension that you do not set uses
-  the standard `product`, `service`, or `category` key. Most deployments do not
-  set this.
-- **Fixed default** (`--event-logsource product=windows`): the service uses it
-  when the event's metadata has no such dimension. This is useful when one input
-  stream is always one platform.
+  reads from `metadata.logsource.os_type`). A dimension you don't map uses the
+  standard `product`, `service`, or `category` key. Most deployments leave this
+  unset.
+- **Fixed default** (`--event-logsource product=windows`): used when the
+  event's metadata lacks that dimension, which helps when an input stream
+  always comes from one platform.
 
 When the metadata has no logsource and there is no fixed default, the event is
 **fail-open**: every rule can run (the service prunes nothing).
 
 ## Vector configuration
 
-Point a Vector `vector` sink at the input address. Point a `vector` source at
-the place where you route the findings:
+Point a Vector `vector` sink at the input address, and a `vector` source at the
+address that `--output` sends findings to:
 
 ```toml
 [sinks.to_detector]
@@ -116,13 +116,13 @@ address = "0.0.0.0:6001"
 ## Relationship to the workspace
 
 `detection` is a member of the StrIEM Cargo workspace. It path-depends on
-StrIEM's `lib/common` and `lib/vector`. It depends on the rsigma engine crates
-(`rsigma-parser`, `rsigma-eval`) from crates.io (0.28). Thus the Docker image
-builds on its own.
+StrIEM's `lib/common` and `lib/vector`, and takes the rsigma engine crates
+(`rsigma-parser`, `rsigma-eval`) from crates.io (0.28), so the Docker image
+builds without a local rsigma checkout.
 
 To develop against a live `../rsigma` checkout, add a `[patch.crates-io]`
 section to the workspace `Cargo.toml` that points those crates at
-`../rsigma/crates/*`, and do not commit it.
+`../rsigma/crates/*`. Don't commit it.
 
 ## Docker
 
@@ -134,13 +134,13 @@ docker compose build      # builds striem_api and detection
 docker compose up
 ```
 
-The rsigma crates are a **private** git dependency. Thus the image build needs
-Git credentials for `github.com/timescale/rsigma`. Give them with a BuildKit SSH
-mount (`docker build --ssh default …`) or a token-based credential helper. The
-Dockerfile sets `CARGO_NET_GIT_FETCH_WITH_CLI=true`. Thus the system git does the
-authentication.
+The rsigma crates are a **private** git dependency, so the image build needs
+Git credentials for `github.com/timescale/rsigma`. Provide them with a BuildKit
+SSH mount (`docker build --ssh default …`) or a token-based credential helper.
+The Dockerfile sets `CARGO_NET_GIT_FETCH_WITH_CLI=true`, so the system git
+handles authentication.
 
 The compose runtime configuration uses the `RSIGMA_DETECTION_*` variables (see
 the table above). `detection` hosts the detection-admin gRPC API on its
-input listener. Thus the api and UI rule proxy works against it. The rules also
+input listener, so the API and UI rule proxy work against it. The rules also
 live on disk under `RSIGMA_DETECTION_RULES`.

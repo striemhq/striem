@@ -1,8 +1,7 @@
 //! Storage layer for sources, sinks, and the storage backend.
 //!
 //! [`Store`] is the repository trait. The API state uses it to load and save
-//! the configured [`Source`]s, [`Sink`]s, and [`Storage`]. A backend implements only the
-//! operations that it supports. The default methods do nothing.
+//! the configured [`Source`]s, [`Sink`]s, and [`Storage`].
 //!
 //! [`JsonFileStore`] is the default backend. It keeps everything in one JSON
 //! file.
@@ -24,8 +23,8 @@ pub(crate) const STORE_FILE: &str = "store.json";
 
 /// The store for the API's sources and sinks.
 ///
-/// By default all the methods do nothing. Thus a backend implements only the
-/// operations that it supports.
+/// Every method has a no-op default, so a backend overrides only the
+/// operations it supports.
 pub(crate) trait Store: Send + Sync {
     fn load_sources(&self) -> Result<Vec<Box<dyn Source>>> {
         Ok(Vec::new())
@@ -58,7 +57,7 @@ pub(crate) trait Store: Send + Sync {
     }
 }
 
-/// One saved source or sink: the data that rebuilds it.
+/// A saved source or sink: its type, id, and the settings that rebuild it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Record {
     /// The source type or the sink type name.
@@ -82,11 +81,10 @@ struct StoreFile {
 
 /// A [`Store`] that keeps the sources and sinks in one JSON file.
 ///
-/// The store keeps a copy of the file in memory. Each change writes the full
-/// file again: first to a temporary file, then with a rename over the old
-/// file. Thus a crash during a write does not leave a partial file. If the
-/// write fails, the change is not applied, and the copy in memory stays the
-/// same as the file.
+/// The store caches the file in memory and rewrites the whole file on each
+/// change: it writes a temporary file, then renames it over the old one, so a
+/// crash mid-write can't leave a truncated store. If the write fails, the
+/// in-memory copy is left as it was, so it still matches the file.
 pub(crate) struct JsonFileStore {
     path: PathBuf,
     contents: Mutex<StoreFile>,
@@ -116,9 +114,9 @@ impl JsonFileStore {
         })
     }
 
-    /// Changes a copy of the contents, writes the copy to the file, and then
-    /// keeps the copy. The lock stays held across the write, so two changes
-    /// cannot overwrite each other.
+    /// Applies `change` to a copy of the contents, writes the copy to disk, and
+    /// only then replaces the in-memory contents. The lock is held across the
+    /// write, so two changes can't overwrite each other.
     fn update(&self, change: impl FnOnce(&mut StoreFile)) -> Result<()> {
         let mut contents = self.contents.lock().unwrap_or_else(PoisonError::into_inner);
         let mut next = contents.clone();
@@ -170,9 +168,9 @@ fn upsert(records: &mut Vec<Record>, record: Record) {
     }
 }
 
-/// Rebuilds each record. A record that does not rebuild (for example, a type
-/// that this version does not know) is logged and skipped. It stays in the
-/// file. Thus one bad record does not remove all the others.
+/// Rebuilds each record. A record that fails to rebuild (for example, a type
+/// this version doesn't know) is logged and skipped but kept in the file, so
+/// one bad record neither blocks the others nor is lost on the next write.
 fn rebuild<T>(records: Vec<Record>, what: &str) -> Vec<T>
 where
     (String, String, Value): TryInto<T, Error = anyhow::Error>,
@@ -334,7 +332,7 @@ mod tests {
 
         store.remove_sink("d1").unwrap();
         assert!(store.load_sinks().unwrap().is_empty());
-        // Removing an id that is not there is not an error.
+        // Removing a missing id succeeds.
         store.remove_sink("d1").unwrap();
     }
 

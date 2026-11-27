@@ -1,15 +1,14 @@
 //! Endpoints to manage Sigma detection rules.
 //!
-//! These endpoints give CRUD operations for Sigma rules:
+//! These endpoints provide CRUD operations for Sigma rules:
 //! - GET /api/1/detections - lists all the rules (a summary view)
 //! - GET /api/1/detections/:id - gets the full details of one rule
 //! - PATCH /api/1/detections/:id - enables or disables a rule
 //! - POST /api/1/detections - adds a new YAML rule
 //!
-//! These endpoints are a thin proxy. The rules are in the detection
-//! microservice. That microservice owns the SigmaCollection and the storage.
-//! Each handler sends the request to the detection-admin gRPC service. Then it
-//! changes the gRPC status code to an HTTP response.
+//! These endpoints are a thin proxy: the detection microservice owns the rules
+//! and their storage, so each handler forwards the request to its
+//! detection-admin gRPC service and maps the gRPC status to an HTTP response.
 
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -25,8 +24,9 @@ fn grpc_error(status: tonic::Status) -> (StatusCode, String) {
     let code = match status.code() {
         Code::NotFound => StatusCode::NOT_FOUND,
         Code::AlreadyExists => StatusCode::CONFLICT,
-        // The change would leave rules that do not load (for example, a
-        // correlation that needs the rule being disabled). It was undone.
+        // The change would have left rules that fail to load (for example, a
+        // correlation that depends on the rule being disabled), so the
+        // detection service rolled it back.
         Code::FailedPrecondition => StatusCode::CONFLICT,
         Code::InvalidArgument => StatusCode::BAD_REQUEST,
         Code::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -38,9 +38,9 @@ fn grpc_error(status: tonic::Status) -> (StatusCode, String) {
 /// Lists all the detection rules with summary information.
 ///
 /// # Response Format
-/// This handler gives an array of rule summaries. Each summary has an id, a
-/// title, a description, the enabled state, a level, and a logsource. The
-/// detection service makes the summaries. It skips a rule with bad format.
+/// Returns an array of rule summaries, each with an id, a title, a
+/// description, the enabled state, a level, and a logsource. The detection
+/// service builds the summaries and skips any rule file it can't parse.
 async fn list_rules(
     State(state): State<ApiState>,
 ) -> Result<axum::Json<Vec<serde_json::Value>>, (StatusCode, String)> {
@@ -115,8 +115,8 @@ async fn patch_rule(
 /// # Validation and Side Effects
 /// The detection service parses the YAML and checks it. It rejects an id that
 /// is already in use, or that is not safe as a file name. It saves the rule as
-/// `<rule id>.yaml` in its rules directory, then loads it. A rule that does not
-/// load is removed again and gives `400 Bad Request`.
+/// `<rule id>.yaml` in its rules directory, then loads it. A rule that fails to
+/// load is deleted again, and the request returns `400 Bad Request`.
 async fn post_rule(
     State(state): State<ApiState>,
     body: String,

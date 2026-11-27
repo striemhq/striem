@@ -1,12 +1,12 @@
 //! Detection-admin gRPC service for the detection service.
 //!
-//! This service implements the shared [`StrIem`] protocol (from
-//! `striem_detection`). Thus the StrIEM API and UI rule-management proxy works
-//! against this engine too. This is the same contract that the `sigmars`
-//! service gives.
+//! This service implements the shared [`StrIem`] protocol from
+//! `striem_detection`, the same contract that the `sigmars` service
+//! implements, so the StrIEM API's rule-management proxy works against this
+//! engine unchanged.
 //!
-//! rsigma manages the rules **on disk**. Thus this service is a thin layer over
-//! the engine's rules directory ([`Processor::rules_path`]):
+//! rsigma loads rules from disk, so this service is a thin layer over the
+//! engine's rules directory ([`Processor::rules_path`]):
 //!
 //! - `List` and `Get` read and parse the rule files.
 //! - `Create` saves an uploaded rule as `<rule id>.yaml` in that directory.
@@ -14,11 +14,10 @@
 //!   top-level `enabled: false` line (see [`crate::rulefile`]). The engine
 //!   skips a disabled rule when it loads the rules.
 //!
-//! Each write goes to `<file>.bak` first, then the service copies it over
-//! `<file>`. After each change, the service reloads the engine with
+//! Writes go through a `.bak` file (see [`crate::rulefile`]). After each change, the service reloads the engine with
 //! [`Processor::reload_rules`]. If the reload fails (for example, the new rule
-//! does not compile), the service undoes the change on disk, and the engine
-//! keeps the rules that it had.
+//! doesn't compile), the service undoes the change on disk, and the engine
+//! keeps the rules it had.
 //!
 //! An older version of this service disabled a rule by renaming its file with
 //! a `.disabled` suffix. This service still shows such a file as disabled. When
@@ -52,9 +51,8 @@ const RULE_EXTENSION: &str = "yaml";
 /// The gRPC service for rule administration over the engine's rules directory.
 pub struct CollectionAdmin {
     processor: Arc<Processor>,
-    /// Lets only one change write files and reload the engine at a time. Thus
-    /// two changes cannot write the same file, and an undo restores the right
-    /// content.
+    /// Serializes changes, so two changes can't write the same file at once and
+    /// an undo always restores the content it replaced.
     write_lock: Arc<Mutex<()>>,
 }
 

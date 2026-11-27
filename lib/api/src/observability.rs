@@ -17,8 +17,9 @@ use serde_json::{Value, json};
 
 use crate::ApiState;
 
-/// axum middleware. It records the latency of each HTTP request. It labels the
-/// sample with the matched route, so an id in a path does not make many labels.
+/// axum middleware that records the latency of each HTTP request, labeled with
+/// the matched route instead of the raw path, so ids in paths don't create a
+/// label per request.
 pub async fn track_latency(request: Request, next: Next) -> Response {
     let route = request
         .extensions()
@@ -38,8 +39,8 @@ pub async fn track_latency(request: Request, next: Next) -> Response {
     response
 }
 
-/// The URL of Vector's Prometheus endpoint. Vector's generated config shows its
-/// internal metrics here.
+/// The URL of Vector's Prometheus endpoint. The generated config exposes
+/// Vector's internal metrics here.
 fn vector_metrics_url() -> String {
     std::env::var("STRIEM_VECTOR_METRICS_URL")
         .unwrap_or_else(|_| "http://vector:9100/metrics".to_string())
@@ -51,7 +52,8 @@ fn detection_metrics_url() -> String {
         .unwrap_or_else(|_| "http://detection:9101/metrics".to_string())
 }
 
-/// One metric sample: a name, a set of labels, and a value.
+/// Builds one metric sample as JSON: a name, labels (with `job` added), and a
+/// value.
 fn sample(name: &str, mut labels: Value, job: &str, value: f64) -> Value {
     if let Some(map) = labels.as_object_mut() {
         map.insert("job".to_string(), json!(job));
@@ -134,7 +136,7 @@ async fn scrape(url: &str) -> Option<String> {
 ///
 /// The response is `{ "samples": [ { name, labels, value }, ... ], "sources":
 /// { api, detection, vector } }`. Each sample has a `job` label. The `sources`
-/// map shows which sources answered.
+/// map shows which sources responded.
 async fn dashboard() -> Json<Value> {
     let mut samples = Vec::new();
     let mut sources = serde_json::Map::new();
