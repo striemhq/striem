@@ -227,6 +227,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrow-json"
+version = "60.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "19629d9e810280f0878738e2a361757b8ac53eae14336bb449e6879a68f71b9a"
+dependencies = [
+ "arrow-array",
+ "arrow-buffer",
+ "arrow-cast",
+ "arrow-ord",
+ "arrow-schema",
+ "arrow-select",
+ "chrono",
+ "half",
+ "indexmap 2.14.0",
+ "itoa",
+ "lexical-core",
+ "memchr",
+ "num-traits",
+ "ryu",
+ "serde_core",
+ "serde_json",
+ "simdutf8",
+]
+
+[[package]]
 name = "arrow-ord"
 version = "60.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3177,6 +3202,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e320a6c5ad31d271ad523dcf3ad13e2767ad8b1cb8f047f75a8aeaf8da139da2"
 
 [[package]]
+name = "simdutf8"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
 name = "slab"
 version = "0.4.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3259,8 +3290,10 @@ dependencies = [
  "log",
  "reqwest",
  "rmcp",
+ "rustls",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "striem_common",
  "striem_config",
  "striem_detection",
@@ -3328,10 +3361,19 @@ name = "striem_ducklake"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arrow-json",
+ "axum 0.8.7",
+ "base64 0.22.1",
  "duckdb",
  "env_logger",
  "log",
+ "rustls",
+ "serde",
+ "serde_json",
+ "striem_telemetry",
  "tokio",
+ "tokio-rustls",
+ "tower 0.5.2",
 ]
 
 [[package]]

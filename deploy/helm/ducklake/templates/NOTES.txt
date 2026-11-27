@@ -7,6 +7,10 @@ DuckLake storage for StrIEM is installed.
 {{- else }}
                      data on the claim {{ include "ducklake.server.fullname" . }}-data (kept on uninstall)
 {{- end }}
+{{- if .Values.ducklake.http.enabled }}
+  SQL over HTTP{{ if .Values.tls.enabled }}S{{ end }}:  http{{ if .Values.tls.enabled }}s{{ end }}://{{ include "ducklake.server.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.ducklake.http.port }}
+                     (X-API-Key: the Quack token; tables are {{ .Values.ducklake.name }}.main.<table>)
+{{- end }}
   duckvector ingest: {{ include "ducklake.duckvector.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.duckvector.ports.ingest }}
 
 Send OCSF events to duckvector with a Vector `vector` sink:

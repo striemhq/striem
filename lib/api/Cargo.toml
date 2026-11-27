@@ -20,7 +20,10 @@ chrono.workspace = true
 env_logger.workspace = true
 erased-serde.workspace = true
 log.workspace = true
-reqwest.workspace = true
+# rustls for DuckLake storage, which pins the server's certificate.
+reqwest = { workspace = true, features = ["rustls-tls-manual-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+sha2 = "0.10"
 rmcp = { "workspace" = true, "optional" = true }
 serde.workspace = true
 serde_json.workspace = true

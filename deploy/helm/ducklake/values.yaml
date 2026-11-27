@@ -36,6 +36,20 @@ ducklake:
     pullPolicy: IfNotPresent
   logLevel: info
   port: 9494
+  # Prometheus metrics (/metrics): the HTTP server's load, and DuckDB's
+  # memory. duckvector's metrics time its commits over Quack.
+  metricsPort: 9103
+  # SQL over HTTP(S), for the API to query: POST
+  # a query, get JSON rows back. It uses the Quack TLS, and clients send the
+  # Quack token as X-API-Key. It can write the lake too.
+  http:
+    enabled: true
+    port: 9495
+    # The most time a request gets (waiting for a free slot included); a
+    # query still running then is stopped.
+    timeoutSeconds: 30
+    # The most queries that run at once; others wait for a slot.
+    maxQueries: 4
   # The catalog's name, as clients see it (`lake.main.<table>`).
   name: lake
   # The metadata database and the Parquet directory, both under the data

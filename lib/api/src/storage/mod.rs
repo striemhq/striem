@@ -9,6 +9,8 @@
 //! The backends:
 //! - [`clickhouse::Clickhouse`] reads the `striem_ocsf` table that the
 //!   ClickHouse destination writes.
+//! - [`ducklake::Ducklake`] reads the per-class tables that duckvector writes,
+//!   through the ducklake server's SQL over HTTP.
 //! - [`athena::Athena`] is a stub. It saves its settings, but each read
 //!   returns `501 Not Implemented`.
 //!
@@ -21,6 +23,8 @@
 
 pub mod athena;
 pub mod clickhouse;
+pub mod ducklake;
+mod pinned_tls;
 
 use std::sync::Arc;
 
@@ -110,6 +114,7 @@ fn keep_secrets(config: &mut Value, old: &dyn Storage) {
 #[serde(rename_all = "snake_case")]
 pub enum StorageType {
     Clickhouse,
+    Ducklake,
     Athena,
 }
 
@@ -117,6 +122,7 @@ impl StorageType {
     fn as_str(self) -> &'static str {
         match self {
             StorageType::Clickhouse => "clickhouse",
+            StorageType::Ducklake => "ducklake",
             StorageType::Athena => "athena",
         }
     }
@@ -131,6 +137,10 @@ impl TryInto<Box<dyn Storage>> for ExistingStorage {
         let (kind, id, config) = self;
         Ok(match kind.as_str() {
             "clickhouse" => Box::new(clickhouse::Clickhouse::new(
+                id,
+                serde_json::from_value(config)?,
+            )?),
+            "ducklake" => Box::new(ducklake::Ducklake::new(
                 id,
                 serde_json::from_value(config)?,
             )?),

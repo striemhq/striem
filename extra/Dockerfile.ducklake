@@ -6,10 +6,19 @@
 #   /data/tls/             the self-signed TLS pair it makes on first start,
 #                          unless DUCKLAKE_TLS_CERT/_KEY name one; clients pin it
 #
+# Ports: 9494 is Quack (duckvector writes there); 9495 is SQL over HTTP(S),
+# for the API to query (POST a query, get JSON rows back; the X-API-Key is
+# DUCKLAKE_TOKEN unless DUCKLAKE_HTTP_AUTH sets another). Both use the same
+# TLS. HTTP can write the lake too, so treat its key like the Quack token.
+# DUCKLAKE_HTTP_TIMEOUT (seconds, default 30) and DUCKLAKE_HTTP_MAX_QUERIES
+# (default 4) bound each request and how many run at once. 9103 is Prometheus
+# metrics (DUCKLAKE_METRICS, or `off`).
+# Set DUCKLAKE_HTTP= (empty) to turn it off.
+#
 # Build from the repository root:
 #   docker build -f extra/Dockerfile.ducklake -t striem-ducklake .
 # Run:
-#   docker run -v "$PWD/data/ducklake:/data" -e DUCKLAKE_TOKEN=... -p 9494:9494 striem-ducklake
+#   docker run -v "$PWD/data/ducklake:/data" -e DUCKLAKE_TOKEN=... -p 9494:9494 -p 9495:9495 striem-ducklake
 
 FROM rust:slim AS build
 
@@ -41,8 +50,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 COPY --from=build /usr/local/bin/ducklake /usr/local/bin/ducklake
 
-# Bake the quack and ducklake extensions into the image, so the server starts
-# without reaching extensions.duckdb.org.
+# Bake the quack, ducklake, parquet, json and httpfs (Quack's TLS crypto)
+# extensions into the image, so the server starts without reaching
+# extensions.duckdb.org.
 RUN ducklake --install-extensions
 
 ENV RUST_LOG=info
@@ -51,9 +61,10 @@ ENV DUCKLAKE_DATA=/data
 ENV DUCKLAKE_CATALOG_DB=catalog.duckdb
 ENV DUCKLAKE_DATA_PATH=parquet
 ENV DUCKLAKE_NAME=lake
+ENV DUCKLAKE_HTTP=0.0.0.0:9495
 
 VOLUME /data
-EXPOSE 9494
+EXPOSE 9494 9495 9103
 
 # DUCKLAKE_TOKEN (at least 4 characters) is required.
 CMD ["ducklake"]

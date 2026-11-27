@@ -28,6 +28,12 @@ export const storageTypes: StorageType[] = [
     implemented: true,
   },
   {
+    id: "ducklake",
+    name: "DuckLake",
+    description: "Read events and alerts from the DuckLake tables that duckvector writes, over the ducklake server's SQL over HTTP",
+    implemented: true,
+  },
+  {
     id: "athena",
     name: "AWS Athena",
     description: "Query OCSF tables with AWS Athena (not implemented yet: settings are saved only)",
@@ -43,6 +49,7 @@ interface ConfigureStorageProps {
 }
 
 const emptyClickhouse = { endpoint: "", database: "", table: "", user: "", password: "" };
+const emptyDucklake = { endpoint: "", token: "", catalog: "", schema: "", tls_cert: "", tls_fingerprint: "" };
 const emptyAthena = { region: "us-east-1", database: "", workgroup: "", output_location: "" };
 
 /** Returns a string setting from the current config, or the fallback. */
@@ -57,6 +64,7 @@ export default function ConfigureStorage({ isOpen, current, onClose, onSaved }: 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [clickhouse, setClickhouse] = useState(emptyClickhouse);
+  const [ducklake, setDucklake] = useState(emptyDucklake);
   const [athena, setAthena] = useState(emptyAthena);
 
   // Start from the current settings, so a change only needs the new values.
@@ -77,6 +85,18 @@ export default function ConfigureStorage({ isOpen, current, onClose, onSaved }: 
           }
         : emptyClickhouse,
     );
+    setDucklake(
+      current?.storagetype === "ducklake"
+        ? {
+            endpoint: str(config, "endpoint"),
+            token: "",
+            catalog: str(config, "catalog"),
+            schema: str(config, "schema"),
+            tls_cert: str(config, "tls_cert"),
+            tls_fingerprint: str(config, "tls_fingerprint"),
+          }
+        : emptyDucklake,
+    );
     setAthena(
       current?.storagetype === "athena"
         ? {
@@ -91,6 +111,7 @@ export default function ConfigureStorage({ isOpen, current, onClose, onSaved }: 
 
   // The password field is empty when the saved password is kept.
   const keepsPassword = current?.storagetype === "clickhouse" && current?.config?.password_set === true;
+  const keepsToken = current?.storagetype === "ducklake" && current?.config?.token_set === true;
 
   const dropEmpty = (obj: Record<string, string>) =>
     Object.fromEntries(Object.entries(obj).filter(([, v]) => v.trim() !== ""));
@@ -113,6 +134,12 @@ export default function ConfigureStorage({ isOpen, current, onClose, onSaved }: 
       if (selectedType === "clickhouse") {
         if (!clickhouse.endpoint.trim()) throw new Error("Endpoint is required");
         config = dropEmpty(clickhouse);
+      } else if (selectedType === "ducklake") {
+        if (!ducklake.endpoint.trim()) throw new Error("Endpoint is required");
+        if (ducklake.tls_cert.trim() && ducklake.tls_fingerprint.trim()) {
+          throw new Error("Give a certificate file or a fingerprint, not both");
+        }
+        config = dropEmpty(ducklake);
       } else if (selectedType === "athena") {
         if (!athena.region.trim() || !athena.database.trim()) {
           throw new Error("Region and database are required");
@@ -245,6 +272,81 @@ export default function ConfigureStorage({ isOpen, current, onClose, onSaved }: 
               </div>
               <p className="text-sm text-gray-500">
                 Queries run read-only. A Clickhouse user that can only read this database is recommended.
+              </p>
+            </div>
+          )}
+
+          {step === "configure" && selectedType === "ducklake" && (
+            <div className="space-y-4">
+              <div>
+                <label className="input-label">Endpoint *</label>
+                <input
+                  type="text"
+                  value={ducklake.endpoint}
+                  onChange={(e) => setDucklake({ ...ducklake, endpoint: e.target.value })}
+                  className="input-base"
+                  placeholder="https://ducklake:9495"
+                  required
+                />
+              </div>
+              <div>
+                <label className="input-label">Token</label>
+                <input
+                  type="password"
+                  value={ducklake.token}
+                  onChange={(e) => setDucklake({ ...ducklake, token: e.target.value })}
+                  className="input-base"
+                  placeholder={keepsToken ? "(unchanged)" : "DUCKLAKE_TOKEN, or user:pass"}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="input-label">Catalog (optional)</label>
+                  <input
+                    type="text"
+                    value={ducklake.catalog}
+                    onChange={(e) => setDucklake({ ...ducklake, catalog: e.target.value })}
+                    className="input-base"
+                    placeholder="lake"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Schema (optional)</label>
+                  <input
+                    type="text"
+                    value={ducklake.schema}
+                    onChange={(e) => setDucklake({ ...ducklake, schema: e.target.value })}
+                    className="input-base"
+                    placeholder="main"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="input-label">Server certificate (optional)</label>
+                  <input
+                    type="text"
+                    value={ducklake.tls_cert}
+                    onChange={(e) => setDucklake({ ...ducklake, tls_cert: e.target.value })}
+                    className="input-base"
+                    placeholder="/data/ducklake/tls/server.pem"
+                  />
+                </div>
+                <div>
+                  <label className="input-label">Or its SHA-256 fingerprint</label>
+                  <input
+                    type="text"
+                    value={ducklake.tls_fingerprint}
+                    onChange={(e) => setDucklake({ ...ducklake, tls_fingerprint: e.target.value })}
+                    className="input-base"
+                    placeholder="AB:CD:..."
+                  />
+                </div>
+              </div>
+              <p className="text-sm text-gray-500">
+                The server&apos;s certificate is usually self-signed, so StrIEM trusts the one you name here: a
+                file the API can read, or the fingerprint the ducklake server logs. Live search runs one SELECT
+                that reads only tables.
               </p>
             </div>
           )}

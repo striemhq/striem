@@ -52,6 +52,17 @@ impl Vector for Service {
             return Ok(tonic::Response::new(PushEventsResponse {}));
         }
 
+        // From arrival to answer: the wait for the writer included, so this is
+        // the time Vector waits on each batch.
+        let started = std::time::Instant::now();
+        let record = |status: u16| {
+            striem_telemetry::metrics().record_latency(
+                "vector",
+                "push_events",
+                status,
+                started.elapsed().as_secs_f64(),
+            );
+        };
         let (done, result) = oneshot::channel();
         self.jobs
             .send(Job { events, done })
@@ -62,13 +73,18 @@ impl Vector for Service {
                 let metrics = striem_telemetry::metrics();
                 metrics.incr_events("duckvector_ocsf", outcome.ocsf as u64);
                 metrics.incr_events("duckvector_unknown", outcome.unknown as u64);
+                record(200);
                 Ok(tonic::Response::new(PushEventsResponse {}))
             }
             Ok(Err(e)) => {
                 warn!("batch not written, Vector will retry it: {e:#}");
+                record(503);
                 Err(tonic::Status::unavailable(format!("{e:#}")))
             }
-            Err(_) => Err(tonic::Status::unavailable("the writer stopped")),
+            Err(_) => {
+                record(503);
+                Err(tonic::Status::unavailable("the writer stopped"))
+            }
         }
     }
 

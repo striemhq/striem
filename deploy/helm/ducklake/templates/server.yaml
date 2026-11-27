@@ -36,6 +36,12 @@ spec:
           ports:
             - name: quack
               containerPort: {{ $v.port }}
+            - name: metrics
+              containerPort: {{ $v.metricsPort }}
+            {{- if $v.http.enabled }}
+            - name: http
+              containerPort: {{ $v.http.port }}
+            {{- end }}
           env:
             - name: RUST_LOG
               value: {{ $v.logLevel | quote }}
@@ -54,6 +60,16 @@ spec:
               value: {{ $v.dataPath | quote }}
             - name: DUCKLAKE_NAME
               value: {{ $v.name | quote }}
+            - name: DUCKLAKE_METRICS
+              value: "0.0.0.0:{{ $v.metricsPort }}"
+            - name: DUCKLAKE_HTTP
+              value: {{ if $v.http.enabled }}"0.0.0.0:{{ $v.http.port }}"{{ else }}""{{ end }}
+            {{- if $v.http.enabled }}
+            - name: DUCKLAKE_HTTP_TIMEOUT
+              value: {{ $v.http.timeoutSeconds | quote }}
+            - name: DUCKLAKE_HTTP_MAX_QUERIES
+              value: {{ $v.http.maxQueries | quote }}
+            {{- end }}
             {{- if .Values.tls.enabled }}
             - name: DUCKLAKE_TLS_CERT
               value: /tls/tls.crt
@@ -134,6 +150,14 @@ spec:
     - name: quack
       port: {{ $v.port }}
       targetPort: quack
+    - name: metrics
+      port: {{ $v.metricsPort }}
+      targetPort: metrics
+    {{- if $v.http.enabled }}
+    - name: http
+      port: {{ $v.http.port }}
+      targetPort: http
+    {{- end }}
 {{- if not $hostPath.path }}
 ---
 apiVersion: v1

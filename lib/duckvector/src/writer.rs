@@ -164,6 +164,7 @@ impl Writer {
         // events one at a time, so that one bad event goes to `unknown`
         // instead of failing the rest.
         warn!("batch failed ({err:#}); writing its events one at a time");
+        striem_telemetry::metrics().incr_events("batches_split", 1);
         self.write_one_by_one(plan)
     }
 
@@ -276,12 +277,35 @@ impl Writer {
             sql.push_str(";\n");
         }
         sql.push_str("COMMIT");
-        self.remote(&sql)?;
+        // The time the server takes to commit, which grows when other work on
+        // the server (such as long SQL-over-HTTP queries) competes for it.
+        let started = std::time::Instant::now();
+        let result = self.remote(&sql);
+        record_commit(&result, started.elapsed());
+        result?;
         Ok(plan.outcome())
     }
 
     fn remote(&self, sql: &str) -> Result<()> {
         self.remote.run(&self.conn, sql)
+    }
+}
+
+/// Records one commit over Quack: its time (`quack`/`commit`, by status), and
+/// what kind of failure it was. A write conflict means another writer changed
+/// the same table first; the batch is retried.
+fn record_commit(result: &Result<()>, elapsed: Duration) {
+    let metrics = striem_telemetry::metrics();
+    let status = if result.is_ok() { 200 } else { 500 };
+    metrics.record_latency("quack", "commit", status, elapsed.as_secs_f64());
+    if let Err(e) = result {
+        let message = format!("{e:#}");
+        let kind = if message.contains("onflict") {
+            "quack_commit_conflicts"
+        } else {
+            "quack_commit_failures"
+        };
+        metrics.incr_events(kind, 1);
     }
 }
 

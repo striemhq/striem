@@ -127,6 +127,18 @@ async fn events_are_upserted_and_misfits_go_to_unknown() {
     assert_eq!(unknown[1]["data"], json!({"hello": "world"}));
     assert_eq!(unknown[1]["error"], "no class_uid");
 
+    // Each commit over Quack and each Vector batch is timed.
+    let metrics = striem_telemetry::render();
+    for series in [
+        r#"kind="quack",route="commit",service="unknown",status="200""#,
+        r#"kind="vector",route="push_events",service="unknown",status="200""#,
+    ] {
+        assert!(
+            metrics.contains(&format!("striem_request_duration_seconds_count{{{series}}}")),
+            "no {series} in:\n{metrics}"
+        );
+    }
+
     sys.send(SysMessage::Shutdown).unwrap();
     service.await.unwrap().unwrap();
     drop(db);

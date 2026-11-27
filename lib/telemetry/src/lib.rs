@@ -36,6 +36,8 @@ pub struct Metrics {
     pub events: IntCounterVec,
     /// System-resource gauges (CPU percent, memory, threads).
     pub resources: GaugeVec,
+    /// Other point-in-time values, by name (for example queries running).
+    pub gauges: GaugeVec,
 }
 
 impl Metrics {
@@ -47,8 +49,10 @@ impl Metrics {
                 "striem_request_duration_seconds",
                 "Request latency in seconds.",
             )
+            // Up to a minute, for queries and writes that wait on each other.
             .buckets(vec![
-                0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0,
+                0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0,
+                60.0,
             ]),
             &["service", "kind", "route", "status"],
         )
@@ -69,7 +73,14 @@ impl Metrics {
         )
         .expect("resources metric");
 
+        let gauges = GaugeVec::new(
+            Opts::new("striem_gauge", "Point-in-time values (see the `name` label)."),
+            &["service", "name"],
+        )
+        .expect("gauges metric");
+
         registry.register(Box::new(latency.clone())).ok();
+        registry.register(Box::new(gauges.clone())).ok();
         registry.register(Box::new(events.clone())).ok();
         registry.register(Box::new(resources.clone())).ok();
 
@@ -79,6 +90,7 @@ impl Metrics {
             latency,
             events,
             resources,
+            gauges,
         }
     }
 
@@ -94,6 +106,16 @@ impl Metrics {
         self.events
             .with_label_values(&[&self.service, kind])
             .inc_by(count);
+    }
+
+    /// Sets a named gauge.
+    pub fn set_gauge(&self, name: &str, value: f64) {
+        self.gauges.with_label_values(&[&self.service, name]).set(value);
+    }
+
+    /// Adds `delta` (which may be negative) to a named gauge.
+    pub fn add_gauge(&self, name: &str, delta: f64) {
+        self.gauges.with_label_values(&[&self.service, name]).add(delta);
     }
 
     fn set_resource(&self, resource: &str, value: f64) {

@@ -11,9 +11,22 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow.workspace = true
+axum.workspace = true
+base64 = "0.22"
 env_logger.workspace = true
 log.workspace = true
+serde.workspace = true
+striem_telemetry = { path = "../telemetry" }
 tokio.workspace = true
+# The SQL-over-HTTP server's TLS, with the certificate Quack uses.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12", "logging"] }
+# Rows to JSON lines: arrow's JSON writer, for the arrow 60 that duckdb uses.
+arrow-json = "60"
 
 # The same DuckDB 2.0.x as duckvector, so the two speak the same Quack.
 duckdb = { version = "1.20001", features = ["bundled"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tower = { version = "0.5", features = ["util"] }

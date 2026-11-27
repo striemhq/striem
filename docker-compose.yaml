@@ -28,6 +28,10 @@
 # Both use DUCKLAKE_TOKEN (default `striem-dev-token`); set your own outside
 # local development. Quack runs over TLS: ducklake makes a self-signed
 # certificate in ./data/ducklake/tls on first start, and duckvector pins it.
+#
+# To read the lake in Explore and Alerts, add a DuckLake storage under Data >
+# Storage: endpoint https://ducklake:9495, the token, and the certificate
+# /data/ducklake/tls/server.pem (the API mounts ./data at /data).
 services:
   setup:
     build:
@@ -128,6 +132,8 @@ services:
     profiles: ["ducklake"]
     ports:
       - "9494:9494"  # Quack
+      - "9495:9495"  # SQL over HTTPS, for the API
+      - "9103:9103"  # Prometheus metrics
     environment:
       - RUST_LOG=info
       - DUCKLAKE_LISTEN=quack:0.0.0.0:9494
@@ -136,6 +142,8 @@ services:
       - DUCKLAKE_CATALOG_DB=catalog.duckdb
       - DUCKLAKE_DATA_PATH=parquet
       - DUCKLAKE_NAME=lake
+      # SQL over HTTPS (same certificate as Quack; X-API-Key is the token).
+      - DUCKLAKE_HTTP=0.0.0.0:9495
     volumes:
       # catalog.duckdb, parquet/, and tls/ (the generated certificate).
       - ./data/ducklake:/data
